@@ -75,6 +75,9 @@ def _job_worker(name: str, duration: int | None = None, configs: list[str] | Non
             pipeline.backtest_all(conn, cfg, log=log)
         elif name == "run-all":
             pipeline.run_all(conn, cfg, log=log)
+        elif name == "history":
+            from . import history as histmod
+            histmod.import_history(conn, cfg, log=log)
         elif name == "forward":
             runner = ForwardRunner(cfg, duration=duration, config_ids=configs, log=log)
             _FWD["runner"] = runner
@@ -110,7 +113,7 @@ def _running_job() -> str | None:
 
 
 def start_job(name: str, duration: int | None = None, configs: list[str] | None = None) -> dict:
-    if name not in ("collect", "train", "backtest", "run-all", "forward", "resolve"):
+    if name not in ("collect", "train", "backtest", "run-all", "history", "forward", "resolve"):
         raise HTTPException(status_code=404, detail=f"unknown job {name}")
     current = _running_job()
     if current:
@@ -263,7 +266,7 @@ def _validate_overrides(cfg: dict, cid: str, raw) -> dict:
         raise HTTPException(status_code=400, detail=f"{cid}.overrides must be an object")
     strat = cfg["strategies"][cid]
     int_fields = ("exec_tf", "htf_tf", "length", "horizon")
-    float_fields = ("mult", "entry_threshold", "exhaust_threshold")
+    float_fields = ("mult", "entry_threshold", "exhaust_threshold", "history_years")
     out: dict = {}
     for symbol, fields in raw.items():
         if symbol not in cfg["symbols"]:
@@ -290,9 +293,11 @@ def _validate_overrides(cfg: dict, cid: str, raw) -> dict:
             for key in int_fields:
                 if eff[key] < 1:
                     raise HTTPException(status_code=400, detail=f"{name}: {key} must be at least 1")
-            for key in float_fields:
+            for key in ("mult", "entry_threshold", "exhaust_threshold"):
                 if not (eff[key] > 0):
                     raise HTTPException(status_code=400, detail=f"{name}: {key} must be greater than 0")
+            if not (0 <= eff["history_years"] <= 50):
+                raise HTTPException(status_code=400, detail=f"{name}: history_years must be between 0 and 50")
             if not (0 < eff["entry_threshold"] < 1 and 0 < eff["exhaust_threshold"] < 1):
                 raise HTTPException(status_code=400, detail=f"{name}: thresholds must be between 0 and 1")
             if eff["htf_tf"] < eff["exec_tf"] or eff["htf_tf"] % eff["exec_tf"] != 0:
@@ -322,9 +327,11 @@ def api_put_config(body: dict):
                 for key, kind in (("exec_tf", int), ("htf_tf", int), ("length", int), ("horizon", int)):
                     if key in st:
                         cur[key] = max(1, _num(st[key], kind, f"{cid}.{key}"))
-                for key in ("mult", "entry_threshold", "exhaust_threshold"):
+                for key in ("mult", "entry_threshold", "exhaust_threshold", "history_years"):
                     if key in st:
                         cur[key] = _num(st[key], float, f"{cid}.{key}")
+                if not (0 <= cur["history_years"] <= 50):
+                    raise HTTPException(status_code=400, detail=f"{cid}.history_years must be between 0 and 50")
                 if not (0 < cur["entry_threshold"] < 1 and 0 < cur["exhaust_threshold"] < 1):
                     raise HTTPException(status_code=400, detail=f"{cid}: thresholds must be between 0 and 1")
                 if cur["htf_tf"] < cur["exec_tf"] or cur["htf_tf"] % cur["exec_tf"] != 0:

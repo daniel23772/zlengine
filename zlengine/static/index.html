@@ -92,14 +92,15 @@
   <section class="tab" id="tab-evaluate">
     <div class="card" style="margin-bottom:10px">
       <h3>Research steps <span class="tag" id="pipe-tag">collect → train → backtest</span></h3>
-      <p class="help">Run the steps in order. Each step uses the settings on the Config tab. <b>Run all</b> does the three steps in a row.</p>
+      <p class="help">Run the steps in order. Each step uses the settings on the Config tab. <b>Run all</b> does the three steps in a row. <b>Import history</b> downloads older candles from Dukascopy for each pair's <b>History (years)</b> value. Run it before Collect the first time. It can take a long time and it resumes if it stops; run it again to continue.</p>
       <div class="btns">
+        <button class="act" data-job="history">Import history</button>
         <button class="act" data-job="collect">1 · Collect candles</button>
         <button class="act" data-job="train">2 · Train models</button>
         <button class="act" data-job="backtest">3 · Backtest</button>
         <button class="act primary" data-job="run-all">Run all</button>
       </div>
-      <div class="jobline" id="pipe-line">Collect pulls candles and indicator states. Train fits the four models per configuration. Backtest compares Zero Lag alone with ML-assisted signals on the test window.</div>
+      <div class="jobline" id="pipe-line">Import history fills old candles (Dukascopy) for the History (years) setting of each pair. Collect pulls recent candles and indicator states. Train fits the four models per configuration on each pair's last History (years) of candles. Backtest compares Zero Lag alone with ML-assisted signals on the test window.</div>
       <pre class="log" id="pipe-log" style="display:none"></pre>
     </div>
 
@@ -244,7 +245,7 @@ async function refresh(){
 }
 
 /* ---------------- jobs ---------------- */
-const JOB_LABEL = {collect:"Collect", train:"Train", backtest:"Backtest", "run-all":"Pipeline", forward:"Observer", resolve:"Resolve"};
+const JOB_LABEL = {collect:"Collect", train:"Train", backtest:"Backtest", "run-all":"Pipeline", history:"History import", forward:"Observer", resolve:"Resolve"};
 function updateJobUI(){
   if(!STATE) return;
   const running = STATE.running_job;
@@ -259,7 +260,7 @@ async function loadJobLogs(){
   try{
     const j = await api("/api/jobs");
     const jobs = j.jobs || {};
-    for(const name of ["run-all","collect","train","backtest"]){
+    for(const name of ["history","run-all","collect","train","backtest"]){
       const job = jobs[name];
       if(!job) continue;
       const logEl = $("#pipe-log");
@@ -504,6 +505,7 @@ const OVR_FIELDS = [
   {k:"exec_tf", label:"Execution TF", hint:"bar size for signals", sel:true},
   {k:"htf_tf", label:"Higher TF", hint:"trend filter bar size", sel:true},
   {k:"horizon", label:"Horizon (bars)", hint:"bars the model looks ahead", step:"1"},
+  {k:"history_years", label:"History (years)", hint:"years of candles used to train this pair (0 = all stored)", step:"0.5"},
   {k:"length", label:"Zero Lag length", hint:"indicator smoothing", step:"1"},
   {k:"mult", label:"Band multiplier", hint:"volatility band width", step:"0.05"},
   {k:"entry_threshold", label:"Entry threshold", hint:"probability to act (0–1)", step:"0.01"},
@@ -519,15 +521,15 @@ function pairRow(cid, s, sym){
   const custom = !!ov && Object.keys(ov).length > 0;
   const eff = {}; OVR_FIELDS.forEach(f => { eff[f.k] = custom && ov[f.k] !== undefined ? ov[f.k] : s[f.k]; });
   const own = custom && pairOwnModel(s, ov);
-  const effText = `Exec ${tfName(eff.exec_tf)} · HTF ${tfName(eff.htf_tf)} · horizon ${eff.horizon} · length ${eff.length} · x${eff.mult} · entry ${fmt(eff.entry_threshold,2)} · exhaust ${fmt(eff.exhaust_threshold,2)}`;
+  const effText = `Exec ${tfName(eff.exec_tf)} · HTF ${tfName(eff.htf_tf)} · horizon ${eff.horizon} · history ${eff.history_years}y · length ${eff.length} · x${eff.mult} · entry ${fmt(eff.entry_threshold,2)} · exhaust ${fmt(eff.exhaust_threshold,2)}`;
   let body;
   if(custom){
     body = `<div class="formgrid">` + OVR_FIELDS.map(f => f.sel
       ? `<label class="f"><span>${f.label}</span><small class="hint">${f.hint}</small><select data-ovrsel="${esc(cid)}|${esc(sym)}|${f.k}">${PAIR_TFS.map(t => `<option value="${t}" ${Number(eff[f.k])===t?"selected":""}>${tfName(t)}</option>`).join("")}</select></label>`
       : `<label class="f"><span>${f.label}</span><small class="hint">${f.hint}</small><input type="number" step="${f.step}" data-ovr="${esc(cid)}|${esc(sym)}|${f.k}" value="${eff[f.k]}"></label>`
     ).join("") + `</div><div class="effline">${own
-      ? `Own settings: this pair uses its own model <b>${esc(cid)}__${esc(sym)}</b>. Run Collect (if timeframes changed) and Train.`
-      : `Threshold-only change: this pair uses the general model <b>${esc(cid)}</b>.`}</div>`;
+      ? `Own settings: this pair uses its own model <b>${esc(cid)}__${esc(sym)}</b>. Run Import history (if history years changed), Collect (if timeframes changed) and Train.`
+      : `No structural change: this pair shares the general model <b>${esc(cid)}</b>. Press Train to use its own history window or thresholds.`}</div>`;
   } else {
     body = `<div class="effline">Follows general: ${esc(effText)} · model <b>${esc(cid)}</b></div>`;
   }
@@ -552,10 +554,11 @@ function renderConfig(){
         ${numField("Entry threshold", "probability to act (0–1)", `strategies.${cid}.entry_threshold`, s.entry_threshold, "0.01")}
         ${numField("Exhaustion threshold", "trend-ending probability (0–1)", `strategies.${cid}.exhaust_threshold`, s.exhaust_threshold, "0.01")}
         ${numField("Horizon (bars)", "bars the model looks ahead", `strategies.${cid}.horizon`, s.horizon, "1")}
+        ${numField("History (years)", "years of candles used to train each pair (0 = all stored)", `strategies.${cid}.history_years`, s.history_years, "0.5")}
         ${numField("Zero Lag length", "indicator smoothing", `strategies.${cid}.length`, s.length, "1")}
         ${numField("Band multiplier", "volatility band width", `strategies.${cid}.mult`, s.mult, "0.05")}
       </div>
-      <div class="note">Timeframes: execution ${tfName(s.exec_tf)} · higher timeframe ${tfName(s.htf_tf)}. Change timeframes only with a full collect and retrain.</div>
+      <div class="note">Timeframes: execution ${tfName(s.exec_tf)} · higher timeframe ${tfName(s.htf_tf)}. Change timeframes only with a full collect and retrain. <b>History (years)</b> limits the training candles of each pair to its last N years (0 = all stored); after you raise it, press <b>Import history</b> on the Evaluate tab, then Train.</div>
       <div class="pairbox"><div class="subhead">Per-pair settings</div><div class="effline" style="margin:0 0 4px">A custom pair follows its own values. <b>Reset to general</b> makes it follow the general settings above again. Pairs marked <b>general</b> need no extra work.</div>
         ${pairs.map(sym => pairRow(cid, s, sym)).join("") || `<div class="empty">Include a pair first.</div>`}
       </div>
@@ -575,7 +578,7 @@ function renderConfig(){
     numField("L2 penalty", "shrinks leaf values", "model.reg_lambda", CONFIG.model.reg_lambda, "0.1") +
     numField("Train fraction", "share of history to fit", "model.train_frac", CONFIG.model.train_frac, "0.05") +
     numField("Validation fraction", "share to stop early", "model.val_frac", CONFIG.model.val_frac, "0.05") +
-    `</div><div class="note">Thresholds and costs apply to the next train/backtest and to the running observer. Retrain after changing the horizon, length, multiplier or timeframes.</div></details></div>`;
+    `</div><div class="note">Thresholds and costs apply to the next train/backtest and to the running observer. Retrain after changing the horizon, length, multiplier, timeframes or history years.</div></details></div>`;
   html += `<div class="btns" style="align-items:center"><button class="act primary" id="btn-save">Save configuration</button><span class="muted small">Edits stay on screen until you reload. Press Save to apply them.</span></div>`;
   $("#cfg-body").innerHTML = html;
   $$("#cfg-body input[data-path]").forEach(inp => inp.addEventListener("input", () => {

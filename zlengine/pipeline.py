@@ -85,7 +85,9 @@ async def _collect_async(conn, cfg: dict, log=print, only: list[str] | None = No
             df = storage.load_candles(conn, symbol, tf)
             if len(df) == 0:
                 continue
-            ind = storage.save_indicator(conn, symbol, tf, df, length=length, mult=mult)
+            # Long imported history can hold millions of bars; the indicator cache
+            # keeps only the recent tail to stay small and quick on a phone.
+            ind = storage.save_indicator(conn, symbol, tf, df.tail(20000), length=length, mult=mult)
             flips = int(ind["bull_flip"].sum() + ind["bear_flip"].sum())
             log(f"[collect] indicator states saved: {symbol} {cfgmod.tf_name(tf)} "
                 f"L={length} x{mult} ({len(ind)} bars, {flips} major flips)")
@@ -108,13 +110,31 @@ def build_frame_for(conn, cfg: dict, config_id: str, symbol: str, eff: dict | No
     if symbol not in cfg["symbols"]:
         return None
     eff = eff or cfgmod.effective_strategy(cfg, config_id, symbol)
-    ex = storage.load_candles(conn, symbol, int(eff["exec_tf"]))
-    htf = storage.load_candles(conn, symbol, int(eff["htf_tf"]))
-    if len(ex) < MIN_EXEC_BARS or len(htf) < MIN_HTF_BARS:
+    exec_tf, htf_tf = int(eff["exec_tf"]), int(eff["htf_tf"])
+    ex_all = storage.load_candles(conn, symbol, exec_tf)
+    htf_all = storage.load_candles(conn, symbol, htf_tf)
+    if len(ex_all) < MIN_EXEC_BARS or len(htf_all) < MIN_HTF_BARS:
         log(f"[{config_id}] {symbol}: skipped, not enough candles "
-            f"(exec={len(ex)}/{MIN_EXEC_BARS}, htf={len(htf)}/{MIN_HTF_BARS})")
+            f"(exec={len(ex_all)}/{MIN_EXEC_BARS}, htf={len(htf_all)}/{MIN_HTF_BARS})")
         return None
-    return build_frame(ex, htf, eff, symbol)
+    # Per-pair training window: the last `history_years` of the pair's candles.
+    # A warm-up slice before the window keeps the indicators exact at its start.
+    years = float(eff.get("history_years", 0) or 0)
+    ex, htf = ex_all, htf_all
+    cutoff = None
+    if years > 0:
+        cutoff = int(ex_all["epoch"].iloc[-1] - years * cfgmod.SECONDS_PER_YEAR)
+        warm = 8 * int(eff.get("length", 70)) + 60
+        ex = ex_all[ex_all["epoch"] >= cutoff - warm * exec_tf].reset_index(drop=True)
+        htf = htf_all[htf_all["epoch"] >= cutoff - warm * htf_tf].reset_index(drop=True)
+        if len(ex) < MIN_EXEC_BARS or len(htf) < MIN_HTF_BARS:
+            log(f"[{config_id}] {symbol}: skipped, history window too short "
+                f"(exec={len(ex)}, htf={len(htf)} for {years:g} years)")
+            return None
+    feat = build_frame(ex, htf, eff, symbol)
+    if cutoff is not None:
+        feat = feat[feat["epoch"] >= cutoff].reset_index(drop=True)
+    return feat
 
 
 def build_frames(conn, cfg: dict, config_id: str, log=print, symbols: list[str] | None = None) -> dict:

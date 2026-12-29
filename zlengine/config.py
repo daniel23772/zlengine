@@ -28,6 +28,7 @@ DEFAULT_CONFIG: dict = {
             "length": 70,
             "mult": 1.2,
             "horizon": 15,
+            "history_years": 1,
             "entry_threshold": 0.60,
             "exhaust_threshold": 0.65,
             "overrides": {},
@@ -40,6 +41,7 @@ DEFAULT_CONFIG: dict = {
             "length": 70,
             "mult": 1.2,
             "horizon": 12,
+            "history_years": 3,
             "entry_threshold": 0.60,
             "exhaust_threshold": 0.65,
             "overrides": {},
@@ -52,6 +54,7 @@ DEFAULT_CONFIG: dict = {
             "length": 70,
             "mult": 1.2,
             "horizon": 8,
+            "history_years": 5,
             "entry_threshold": 0.60,
             "exhaust_threshold": 0.65,
             "overrides": {},
@@ -77,6 +80,13 @@ DEFAULT_CONFIG: dict = {
     "forward": {
         # Record a signal row only when a model probability passes the thresholds.
         "record_all_bars": True,
+    },
+    "history": {
+        # Bulk history import from Dukascopy (see history.py): parallel requests,
+        # timeout and retries per request. The import is resumable.
+        "workers": 3,
+        "timeout": 25,
+        "retries": 4,
     },
     "alerts": {
         # Optional POST URL for phone push (for example https://ntfy.sh/your-topic).
@@ -150,8 +160,12 @@ def tf_name(tf: int) -> str:
 # them trains and uses its own model artifact. Thresholds only change when a signal
 # fires, so a threshold-only override keeps sharing the general model.
 OVERRIDABLE_FIELDS = ("exec_tf", "htf_tf", "length", "mult", "horizon",
-                      "entry_threshold", "exhaust_threshold")
+                      "entry_threshold", "exhaust_threshold", "history_years")
+# Structural fields change the features or labels, so a pair that overrides one of
+# them needs its own model. history_years only limits the training rows of that
+# pair, so pairs can keep sharing a model while each uses its own history window.
 STRUCTURAL_FIELDS = ("exec_tf", "htf_tf", "length", "mult", "horizon")
+SECONDS_PER_YEAR = 365.25 * 86400
 PAIR_TF_CHOICES = (60, 300, 900, 1800, 3600, 14400, 86400)
 
 

@@ -46,13 +46,23 @@ def resolve_pending(conn, cfg: dict, config_id: str, symbol: str,
     strat = cfgmod.effective_strategy(cfg, config_id, symbol)   # pair overrides win
     exec_tf = int(strat["exec_tf"])
     horizon = int(strat["horizon"])
-    ex = storage.load_candles(conn, symbol, exec_tf)
-    if len(ex) == 0:
-        return 0
-    last_epoch = int(ex["epoch"].iloc[-1]) if last_closed_epoch is None else int(last_closed_epoch)
     pending = storage.pending_predictions(conn, config_id, symbol)
+    if not pending:
+        return 0
+    last_epoch = (int(last_closed_epoch) if last_closed_epoch is not None
+                  else storage.latest_candle_epoch(conn, symbol, exec_tf))
+    if last_epoch is None:
+        return 0
     pending = [p for p in pending if int(p["epoch"]) + horizon * exec_tf <= last_epoch]
     if not pending:
+        return 0
+    # Load only the bars from the oldest pending prediction onward (plus indicator
+    # warm-up). Long imported history must not slow the live observer down.
+    warm = (8 * int(strat.get("length", 70)) + 60) * exec_tf
+    ex = storage.load_candles(conn, symbol, exec_tf,
+                              start_epoch=int(min(int(p["epoch"]) for p in pending)) - warm,
+                              end_epoch=last_epoch)
+    if len(ex) == 0:
         return 0
     ind = zero_lag(ex, length=int(strat.get("length", 70)), mult=float(strat.get("mult", 1.2)))
     close = ex["close"].to_numpy(dtype=float)
@@ -154,8 +164,12 @@ class ForwardRunner:
             return False
         strat = cfgmod.effective_strategy(self.cfg, config_id, symbol)   # pair overrides win
         exec_tf, htf_tf = int(strat["exec_tf"]), int(strat["htf_tf"])
-        ex = storage.load_candles(self.conn, symbol, exec_tf)
-        htf = storage.load_candles(self.conn, symbol, htf_tf)
+        # Recent tail only: stored history can be years long (see history.py).
+        length = int(strat.get("length", 70))
+        n_exec = max(1200, 8 * length + 120)
+        ex = storage.load_candles(self.conn, symbol, exec_tf, limit=n_exec)
+        htf = storage.load_candles(self.conn, symbol, htf_tf,
+                                   limit=max(420, 8 * length + 60) + int(n_exec * exec_tf / htf_tf) + 4)
         if len(ex) < MIN_EXEC_BARS or len(htf) < MIN_HTF_BARS:
             return False
         feat = build_frame(ex, htf, strat, symbol)

@@ -124,7 +124,8 @@
         <tr><td>Cost per side</td><td>Fee in price units, used for entry and exit in the backtest and PnL.</td></tr>
       </tbody></table></div>
       <h3>Per-pair settings</h3>
-      <p>General settings are the default for every pair. Press <b>Customise</b> on a pair to give it its own values for execution timeframe, higher timeframe, horizon, length, multiplier, entry threshold and exhaustion threshold.</p>
+      <p>General settings are the default for every pair. Press <b>Customise</b> on a pair to give it its own values for execution timeframe, higher timeframe, horizon, history years, length, multiplier, entry threshold and exhaustion threshold.</p>
+      <p><b>History (years)</b> sets how many years of candles feed the training of a pair. Deriv gives only short history, so press <b>Import history</b> on the Evaluate tab to download older candles from Dukascopy. The import is resumable: run it again to continue. Training and the backtest use the last N years of each pair.</p>
       <ul>
         <li>A custom pair follows its own values. Fields you do not set still follow the general settings, also after a later general change.</li>
         <li>Press <b>Reset to general</b> to delete the pair override. The pair follows the general settings again.</li>

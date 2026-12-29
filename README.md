@@ -124,13 +124,16 @@ Starting points, editable in the app or in `DEFAULT_CONFIG` (`zlengine/config.py
 
 Deriv symbols: `frxXAUUSD`, `cryBTCUSD`, `frxEURUSD`. Cost per side (price units) defaults: gold 0.30, BTC 40, EURUSD 0.00012. Change them in the app.
 
+`history_years` defaults: `scalp` 1, `intermediate` 3, `long` 5. It limits the candles each pair trains on, and it drives the history import.
+
 ## Per-pair settings
 
-General strategy settings stay as the default for every pair. On the Config tab, each included pair has a **Customise** button. When a pair is custom, its own values win over the general settings for the fields you set: execution timeframe, higher timeframe, horizon, Zero Lag length, band multiplier, entry threshold and exhaustion threshold. Fields you do not set follow the general settings, also when you change the general value later.
+General strategy settings stay as the default for every pair. On the Config tab, each included pair has a **Customise** button. When a pair is custom, its own values win over the general settings for the fields you set: execution timeframe, higher timeframe, horizon, history years, Zero Lag length, band multiplier, entry threshold and exhaustion threshold. Fields you do not set follow the general settings, also when you change the general value later.
 
 - **Reset to general** removes the pair override. The pair follows the general settings again.
 - A pair with a structural override (execution timeframe, higher timeframe, length, multiplier or horizon) trains and uses its own model artifact `config__SYMBOL`. Run Collect (if timeframes changed) and Train to build it.
-- A pair with threshold-only overrides uses the general model.
+- A pair with threshold-only or history-years-only overrides uses the general model. Its own history window still applies to its training rows.
+- **History (years)** sets how many years of candles feed the training and the backtest of that pair (0 = all stored). Training uses the last N years of the pair and keeps a warm-up slice before the window so the indicators are exact at its start. Raise it, run **Import history**, then Train.
 - Removing a structural override and retraining deletes the stale pair model file.
 
 The Config tab shows the effective values and the model each pair uses. The Evaluate tab marks each pair as custom or general and shows the effective settings.
@@ -138,6 +141,7 @@ The Config tab shows the effective values and the model each pair uses. The Eval
 ## Data
 
 - **Deriv** (primary) through the public WebSocket market-data endpoint (`wss://api.derivws.com/trading/v1/options/ws/public`), with the legacy endpoint as a second option. No API token is needed. Requests are paced, and rate-limit replies (`RateLimit`) are retried with backoff. Closed candles only; the forming candle is never stored.
+- **Dukascopy** (bulk history) through the public candle API (`https://jetta.dukascopy.com/v1/candles`). Years of 1m candles for XAUUSD, BTCUSD and EURUSD, plus 1H and 1D candles. Run **Import history** on the Evaluate tab, or `python -m zlengine import-history`. It reads the History (years) value of every pair, imports each needed (symbol, timeframe) with the longest years, and stores bars with source `dukascopy`. It never overwrites Deriv or Biquote bars. The import is resumable: each day of 1m, month of 1H and year of 1D is marked in `history_fetch` after it is stored, so a rerun continues where it stopped. The API serves only completed months and years for the 1H and 1D endpoints, so the current month and year stay with Deriv and Biquote (they cover recent bars). 1m history is a long download: one request per day per symbol, three at a time by default (`history.workers`, `history.timeout`, `history.retries` in the config).
 - **Biquote** (fallback) through `https://biquote.io/api/{symbol}/ohlc`. Its windows are short (300 bars on 1m, about 190 on 15m–1H, 180 on 4H, 500 on 1D), so it fills recent gaps and adds older daily history. Biquote bars never overwrite Deriv bars.
 - Collection is resumable: pages already in the database are not fetched again.
 

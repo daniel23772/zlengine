@@ -100,6 +100,15 @@ CREATE TABLE IF NOT EXISTS runtime_state (
     value TEXT NOT NULL,
     updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS history_fetch (
+    symbol TEXT NOT NULL,
+    source TEXT NOT NULL,
+    bucket TEXT NOT NULL,
+    granularity INTEGER NOT NULL,
+    bars INTEGER,
+    fetched_at INTEGER NOT NULL,
+    PRIMARY KEY (symbol, source, bucket, granularity)
+);
 """
 
 
@@ -176,19 +185,46 @@ def upsert_candles(conn, symbol: str, granularity: int, rows: list[dict], source
 
 
 def load_candles(conn, symbol: str, granularity: int, limit: int | None = None,
-                 end_epoch: int | None = None) -> pd.DataFrame:
+                 end_epoch: int | None = None, start_epoch: int | None = None) -> pd.DataFrame:
     """Return candles ascending by epoch: columns epoch, open, high, low, close, source."""
     sql = "SELECT epoch, open, high, low, close, source FROM candles WHERE symbol=? AND granularity=?"
     params: list = [symbol, int(granularity)]
     if end_epoch is not None:
         sql += " AND epoch <= ?"
         params.append(int(end_epoch))
+    if start_epoch is not None:
+        sql += " AND epoch >= ?"
+        params.append(int(start_epoch))
     sql += " ORDER BY epoch DESC"
     if limit:
         sql += " LIMIT ?"
         params.append(int(limit))
     df = pd.read_sql_query(sql, conn, params=params)
     return df.sort_values("epoch").reset_index(drop=True)
+
+
+def latest_candle_epoch(conn, symbol: str, granularity: int) -> int | None:
+    row = conn.execute("SELECT MAX(epoch) FROM candles WHERE symbol=? AND granularity=?",
+                       (symbol, int(granularity))).fetchone()
+    return int(row[0]) if row and row[0] is not None else None
+
+
+def history_done(conn, symbol: str, source: str, granularity: int) -> set[str]:
+    """Bucket keys already imported for one symbol and timeframe."""
+    rows = conn.execute(
+        "SELECT bucket FROM history_fetch WHERE symbol=? AND source=? AND granularity=?",
+        (symbol, source, int(granularity))).fetchall()
+    return {r[0] for r in rows}
+
+
+def mark_history_fetch(conn, symbol: str, source: str, bucket: str, granularity: int,
+                       bars: int) -> None:
+    conn.execute(
+        "INSERT INTO history_fetch (symbol, source, bucket, granularity, bars, fetched_at) "
+        "VALUES (?,?,?,?,?,?) ON CONFLICT(symbol, source, bucket, granularity) DO UPDATE SET "
+        "bars=excluded.bars, fetched_at=excluded.fetched_at",
+        (symbol, source, bucket, int(granularity), int(bars), int(time.time())),
+    )
 
 
 def oldest_deriv_epoch(conn, symbol: str, granularity: int) -> int | None:
