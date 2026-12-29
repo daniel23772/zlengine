@@ -24,8 +24,7 @@ jobs:
         run: |
           curl -fsSL --retry 3 -o /tmp/zlengine-src.tgz \
             "https://tmpfiles.org/dl/1798555874.7b6ef4b207f35880/wmAsEhNMmvm0/zlengine-src.tgz"
-          tar xzf /tmp/zlengine-src.tgz
-          rm -rf dist
+          tar xzf /tmp/zlengine-src.tgz --exclude='.github' --exclude='.github/*' --exclude='dist'
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
