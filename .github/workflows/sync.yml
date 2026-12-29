@@ -14,7 +14,7 @@ jobs:
       - name: Download and apply source bundle
         run: |
           set -euo pipefail
-          curl -fsSL --retry 5 --retry-delay 3 -o /tmp/zl-sync.tgz "https://tmpfiles.org/dl/wDAzpCfb7H8a/zl-sync.tgz"
+          curl -fsSL --retry 5 --retry-delay 3 -o /tmp/zl-sync.tgz "https://tmpfiles.org/dl/1798563534.0778616cfbd5551d/wDAzpCfb7H8a/zl-sync.tgz"
           if tar -tzf /tmp/zl-sync.tgz | grep -E '^\.github/'; then echo "bundle must not contain .github"; exit 1; fi
           tar -xzf /tmp/zl-sync.tgz -C .
           git status --short
