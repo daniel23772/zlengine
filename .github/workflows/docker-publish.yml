@@ -19,11 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Import source from the source release (first run only)
+      - name: Import source from the source bundle (first run only)
         if: ${{ !hashFiles('zlengine/__init__.py') }}
         run: |
-          curl -fsSL -o /tmp/zlengine-src.tgz \
-            "https://github.com/${{ github.repository }}/releases/download/source/zlengine-src.tgz"
+          curl -fsSL --retry 3 -o /tmp/zlengine-src.tgz \
+            "https://tmpfiles.org/dl/1798555874.7b6ef4b207f35880/wmAsEhNMmvm0/zlengine-src.tgz"
           tar xzf /tmp/zlengine-src.tgz
           rm -rf dist
           git config user.name "github-actions[bot]"
