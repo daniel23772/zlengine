@@ -1,0 +1,26 @@
+// Zero Lag TV Check — same calculations as the engine, with plain plots so that
+// TradingView "Export chart data" includes them in the CSV for `python -m zlengine verify`.
+// Copy of: Zero Lag Trend Signals (MTF) [AlgoAlpha], MPL 2.0 (core logic only).
+//@version=5
+indicator("Zero Lag TV Check", overlay=true)
+
+length = input.int(70, "Length")
+mult = input.float(1.2, "Band Multiplier")
+
+src = close
+lag = math.floor((length - 1) / 2)
+zlema = ta.ema(src + (src - src[lag]), length)
+volatility = ta.highest(ta.atr(length), length * 3) * mult
+
+var trend = 0
+if ta.crossover(close, zlema + volatility)
+    trend := 1
+if ta.crossunder(close, zlema - volatility)
+    trend := -1
+
+plot(zlema, "ZL Basis", color=color.teal, linewidth=2)
+plot(zlema + volatility, "ZL Upper", color=color.red)
+plot(zlema - volatility, "ZL Lower", color=color.green)
+plot(trend, "ZL Trend", color=color.orange)
+plot(ta.crossover(trend, 0) ? 1 : 0, "ZL Bull Flip", color=color.green, display=display.data_window)
+plot(ta.crossunder(trend, 0) ? 1 : 0, "ZL Bear Flip", color=color.red, display=display.data_window)

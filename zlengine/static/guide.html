@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Learn more · Zero Lag ML</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230f2e2b'/%3E%3Cpath d='M4 17 9 11l3.5 3L20 5' stroke='%232dd4bf' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  .guide-head{margin:4px 0 12px;padding-top:0;border-top:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M3 16.5 8.2 10l3.6 3.4L21 4.5" stroke="#2dd4bf" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 4.5H21V10" stroke="#2dd4bf" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 20.5h18" stroke="#33506b" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="1.5 3"/></svg>
+      </div>
+      <div>
+        <h1>Zero Lag ML</h1>
+        <div class="sub">Learn more</div>
+      </div>
+    </div>
+    <a class="backlink" href="/">← Back to app</a>
+  </header>
+
+  <div class="guide-head"><h2>Learn more</h2><span>Guide to the app, settings, data and tests</span></div>
+  <div class="toc">
+    <a href="#g-start">What this app does</a>
+    <a href="#g-flow">How it works</a>
+    <a href="#g-monitor">Monitor</a>
+    <a href="#g-evaluate">Evaluate</a>
+    <a href="#g-config">Config</a>
+    <a href="#g-alerts">Alerts</a>
+    <a href="#g-test">How to test data</a>
+    <a href="#g-data">Data and limits</a>
+    <a href="#g-words">Words used here</a>
+    <a href="#g-cli">Commands</a>
+  </div>
+  <div class="guide">
+
+    <div class="card gcard" id="g-start" style="margin-bottom:10px">
+      <h2><span class="num">1</span>What this app does</h2>
+      <p>This app is a research tool for three markets: Gold (XAUUSD), Bitcoin (BTCUSD) and Euro/Dollar (EURUSD). It downloads price candles, runs a Zero Lag trend indicator on them, and saves every indicator state.</p>
+      <p>It also trains small machine learning models. On each closed candle the models guess two things: a trend flip may happen soon (an <b>early</b> guess), or a running trend may end soon (an <b>exhaustion</b> warning).</p>
+      <p>The app compares those guesses with what really happened. Later you can watch the same models live and see if they still work on new data.</p>
+      <div class="okbox">The app only observes and learns. It sends no orders and is not a trading bot. It has no login, so keep it on your local network.</div>
+    </div>
+
+    <div class="card gcard" id="g-flow" style="margin-bottom:10px">
+      <h2><span class="num">2</span>How it works</h2>
+      <div class="step"><div class="n">1</div><div><div class="t">Collect candles</div><div class="d">Downloads closed candles from Deriv for each symbol and timeframe. It also stores every Zero Lag value for each bar. You can run it again later; it skips bars it already has.</div></div></div>
+      <div class="step"><div class="n">2</div><div><div class="t">Train models</div><div class="d">Builds features from past bars only, then trains four models per configuration (early up, early down, exhaustion in an up trend, exhaustion in a down trend). The first 70% of history trains, the next 15% tunes, the last 15% is kept for testing.</div></div></div>
+      <div class="step"><div class="n">3</div><div><div class="t">Backtest</div><div class="d">Simulates trading on the test window twice: once with Zero Lag signals only, once with the ML helper. Both use the same costs, stop size and higher-timeframe filter, so the difference shows what the models add.</div></div></div>
+      <div class="step"><div class="n">4</div><div><div class="t">Live observer</div><div class="d">Watches new candles as they close. It saves predictions and checks later if the expected flip happened. Use it to test the models on data they never saw.</div></div></div>
+    </div>
+
+    <div class="card gcard" id="g-monitor" style="margin-bottom:10px">
+      <h2><span class="num">3</span>Monitor tab</h2>
+      <ul>
+        <li><b>Candles stored</b>: total candles in the database and the number of symbol/timeframe pairs.</li>
+        <li><b>Models ready</b>: how many trained model files exist. Each strategy needs one, plus one extra for each pair with its own timeframes, length, multiplier or horizon.</li>
+        <li><b>Predictions</b>: rows saved by the observer. <b>Pending</b> means the horizon has not passed yet. <b>Resolved</b> means the outcome is known.</li>
+        <li><b>Signal hits</b>: confirmed flips divided by resolved signals. A signal is confirmed when Zero Lag flips within the horizon.</li>
+        <li><b>Live observer</b>: pick a run time and press <b>Start observer</b>. <b>Stop</b> ends it early. The log under the buttons shows what the observer does.</li>
+        <li><b>Latest bar readings</b>: newest closed bar per pair with the Zero Lag trend and model probabilities.</li>
+        <li><b>Recent predictions</b>: last rows saved by the observer with their outcomes.</li>
+        <li><b>Candles stored</b>: first and last bar time for each symbol and timeframe.</li>
+      </ul>
+    </div>
+
+    <div class="card gcard" id="g-evaluate" style="margin-bottom:10px">
+      <h2><span class="num">4</span>Evaluate tab</h2>
+      <p>The <b>Research steps</b> card runs Collect, Train and Backtest. Pick a configuration (scalp, intermediate or long) with the round buttons. Each pair gets one card with its settings, the comparison table, an equity curve and early-signal details.</p>
+      <h3>Model table</h3>
+      <div class="tablewrap"><table><thead><tr><th>Column</th><th>Meaning</th></tr></thead><tbody>
+        <tr><td>Test rows</td><td>Bars in the test window with the needed history.</td></tr>
+        <tr><td>Base rate</td><td>How often the event happens anyway. A model must beat this to be useful.</td></tr>
+        <tr><td>AUC</td><td>Ranking skill from 0 to 1. 0.5 = random guess. Above 0.6 is good.</td></tr>
+        <tr><td>Avg precision</td><td>Precision averaged over all thresholds. Compare with the base rate.</td></tr>
+        <tr><td>Brier</td><td>Average error of the probabilities. Lower is better.</td></tr>
+        <tr><td>Precision @thr</td><td>When the model says "yes" at your threshold, how often it is right.</td></tr>
+        <tr><td>Recall @thr</td><td>How many real events the model caught at your threshold.</td></tr>
+      </tbody></table></div>
+      <h3>Zero Lag vs ML table</h3>
+      <div class="tablewrap"><table><thead><tr><th>Row</th><th>Meaning</th></tr></thead><tbody>
+        <tr><td>Trades</td><td>Number of closed trades in the test window.</td></tr>
+        <tr><td>Total R</td><td>Total profit in R. 1 R is the risk taken on one trade (the initial stop distance).</td></tr>
+        <tr><td>Win rate</td><td>Share of trades that made money.</td></tr>
+        <tr><td>Profit factor</td><td>Total wins divided by total losses. Above 1 is profit before costs.</td></tr>
+        <tr><td>Max drawdown (R)</td><td>Worst drop from a peak of the equity curve.</td></tr>
+        <tr><td>Avg trade (R)</td><td>Average result per trade.</td></tr>
+        <tr><td>Early entries</td><td>ML trades that entered before Zero Lag confirmed the flip.</td></tr>
+      </tbody></table></div>
+      <p><b>Change</b> shows ML minus Zero Lag. Green means better, red means worse. <b>Cost</b> is the fee per side in price units.</p>
+      <h3>Early signal details</h3>
+      <div class="tablewrap"><table><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody>
+        <tr><td>Signals</td><td>Early calls at the configured threshold.</td></tr>
+        <tr><td>Hit rate</td><td>Zero Lag confirmed the flip within the horizon.</td></tr>
+        <tr><td>Median lead</td><td>Bars from the early call to the Zero Lag confirmation.</td></tr>
+        <tr><td>MFE / MAE ATR</td><td>Best move for the call and worst move against it, in ATR units.</td></tr>
+        <tr><td>Adverse first</td><td>1 ATR went against the trade before 1 ATR went for it.</td></tr>
+        <tr><td>Better entry</td><td>How often the early entry price beat the Zero Lag entry price.</td></tr>
+        <tr><td>Entry gain ATR</td><td>Average price advantage of the early entry, in ATR.</td></tr>
+        <tr><td>PnL ML vs ZL</td><td>Profit of both entries with the same exit, in ATR.</td></tr>
+        <tr><td>Threshold sweep</td><td>The same numbers at higher thresholds (0.40 to 0.90), with and without the higher-timeframe filter. Use it to choose a threshold from data.</td></tr>
+      </tbody></table></div>
+    </div>
+
+    <div class="card gcard" id="g-config" style="margin-bottom:10px">
+      <h2><span class="num">5</span>Config tab</h2>
+      <h3>General strategy settings</h3>
+      <div class="tablewrap"><table><thead><tr><th>Setting</th><th>Meaning</th></tr></thead><tbody>
+        <tr><td>Execution timeframe</td><td>Bar size the signals use: 1m, 5m, 15m, 30m, 1H, 4H or 1D.</td></tr>
+        <tr><td>Higher timeframe</td><td>Bar size for the trend filter. Must be a multiple of the execution timeframe. Change it only with a full collect and retrain.</td></tr>
+        <tr><td>Horizon (bars)</td><td>How many execution bars the models look ahead.</td></tr>
+        <tr><td>Zero Lag length</td><td>Smoothing length of the indicator. Default 70.</td></tr>
+        <tr><td>Band multiplier</td><td>Width of the volatility bands. Default 1.2.</td></tr>
+        <tr><td>Entry threshold</td><td>Probability needed before an early entry or signal, from 0 to 1. Default 0.60.</td></tr>
+        <tr><td>Exhaustion threshold</td><td>Probability that a trend is ending, from 0 to 1. Default 0.65.</td></tr>
+        <tr><td>Pair in strategy</td><td>Include or exclude a symbol for this strategy.</td></tr>
+        <tr><td>Cost per side</td><td>Fee in price units, used for entry and exit in the backtest and PnL.</td></tr>
+      </tbody></table></div>
+      <h3>Per-pair settings</h3>
+      <p>General settings are the default for every pair. Press <b>Customise</b> on a pair to give it its own values for execution timeframe, higher timeframe, horizon, length, multiplier, entry threshold and exhaustion threshold.</p>
+      <ul>
+        <li>A custom pair follows its own values. Fields you do not set still follow the general settings, also after a later general change.</li>
+        <li>Press <b>Reset to general</b> to delete the pair override. The pair follows the general settings again.</li>
+        <li>If you change a structural value for a pair (execution timeframe, higher timeframe, length, multiplier or horizon), the pair gets its own model, named <code>config__SYMBOL</code>. Run Collect (when timeframes changed) and Train to build it.</li>
+        <li>If you change only a threshold, the pair keeps the general model.</li>
+        <li>After a reset, run Train again. The old pair model file is removed.</li>
+      </ul>
+      <h3>Advanced model settings</h3>
+      <p>Open <b>Advanced: model training settings</b> on the Config tab. Defaults work well for most cases.</p>
+      <div class="tablewrap"><table><thead><tr><th>Setting</th><th>Meaning</th></tr></thead><tbody>
+        <tr><td>Trees / iterations</td><td>Number of boosted trees. More trees can fit more detail but can also overfit.</td></tr>
+        <tr><td>Learning rate</td><td>How much each tree changes the result. Smaller is slower and more stable.</td></tr>
+        <tr><td>Leaves</td><td>Maximum leaves per tree. More leaves = more complex trees.</td></tr>
+        <tr><td>Min samples per leaf</td><td>Rows a leaf must hold. Higher reduces overfitting.</td></tr>
+        <tr><td>Subsample</td><td>Share of rows used for each tree.</td></tr>
+        <tr><td>Feature fraction</td><td>Share of features tried for each split.</td></tr>
+        <tr><td>L2 penalty</td><td>Shrinks leaf values to reduce overfitting.</td></tr>
+        <tr><td>Train fraction</td><td>Share of history used to fit the model. Default 0.70.</td></tr>
+        <tr><td>Validation fraction</td><td>Share used to stop training early. Default 0.15. The rest is the test window.</td></tr>
+      </tbody></table></div>
+      <h3>When to retrain</h3>
+      <ul>
+        <li>After any change to horizon, length, multiplier, timeframes or a structural per-pair value: run Train, then Backtest.</li>
+        <li>After a threshold change: run Backtest to see the new results. The live observer uses the new threshold at once, but the threshold sweep in the backtest still needs a new run.</li>
+        <li>After a cost change: run Backtest.</li>
+        <li>After adding candles: run Train and Backtest to use the new data.</li>
+      </ul>
+    </div>
+
+    <div class="card gcard" id="g-alerts" style="margin-bottom:10px">
+      <h2><span class="num">6</span>Alerts when a signal fires</h2>
+      <p>While the observer runs, a signal is an early call where the probability passes the entry threshold and the higher timeframe agrees. An exhaustion warning is a call that a running trend is about to end. The app tells you in four ways:</p>
+      <ul>
+        <li><b>Banner on every tab</b>: amber bar at the top with the alert type, pair, probability and price. Press <b>Dismiss</b> to hide it and stop the repeat. A dismissed alert does not come back, also after a page reload or in another open tab.</li>
+        <li><b>Sound, vibration and browser notification</b>: press <b>Enable sound + notifications</b> on the Monitor tab once. Allow notifications when the browser asks. The page then beeps, vibrates and shows a notification for each new alert. The beep, vibration, notification and banner repeat until you press <b>Dismiss</b>. The interval is <b>Repeat alert every (minutes)</b> on the Config tab under <b>Signal alerts</b>. Default 5 minutes. Set 0 to turn the repeat off. The repeat needs sound enabled again after a page reload. Vibration works on Android browsers such as Chrome, and stops when you press Dismiss. iPhone browsers do not support page vibration; use the phone push there.</li>
+        <li><b>While the page is in the background</b>: phone browsers slow down page timers and may stop sound. To get an alert while the page is closed or the phone is locked, use the phone push below.</li>
+        <li><b>Phone push</b>: on the Config tab, enter a push URL under <b>Signal alerts</b>, for example <code>https://ntfy.sh/your-private-topic</code>. Install the ntfy app on your phone, subscribe to the same topic, and you get the alert even when this page is closed. Press <b>Send test alert</b> to check it.</li>
+      </ul>
+      <p>The Monitor tab also keeps a <b>Signal alerts</b> list with the last alerts. The observer log shows an <code>[alert]</code> line and <code>EARLY_UP</code> / <code>EARLY_DOWN</code> next to the bar. All alerts are saved in the database, so you can read them later in the list. Alerts are observations only. They are not trading orders.</p>
+      <div class="note">The push URL is a plain POST with a short text message. ntfy is a free service and needs no account: pick a topic name that is hard to guess, because anyone who knows the topic can read it.</div>
+    </div>
+
+    <div class="card gcard" id="g-test" style="margin-bottom:10px">
+      <h2><span class="num">7</span>How to test the data</h2>
+      <h3>Test 1 · Quick check in the app</h3>
+      <p>Open <b>Evaluate</b> and press <b>Run all</b>. Watch the log under the buttons. Collect pulls candles, Train fits the models, Backtest scores them. When it ends, each pair card shows the results. On the <b>Monitor</b> tab, <b>Models ready</b> should show the same number on both sides (for example 3 / 3).</p>
+      <h3>Test 2 · Read the out-of-sample backtest</h3>
+      <p>The backtest runs on the last 15% of bars, after train and validation. The models never saw this part.</p>
+      <ul>
+        <li>Look at the <b>Change</b> column. The ML arm adds value when Total R, Profit factor and Win rate are green over a useful number of trades.</li>
+        <li>Check <b>Trades</b>. A small number of trades gives noisy results. Prefer a longer history or a larger timeframe.</li>
+        <li>Check <b>Max drawdown (R)</b>. Red is worse, not better.</li>
+        <li>Open <b>Early prediction quality</b> and the <b>threshold sweep</b>. Pick an entry threshold where the hit rate holds and the number of signals is still useful. Higher thresholds give fewer but better signals.</li>
+        <li>In the model table, AUC near 0.5 means no skill. Base rate is what you get by guessing the event happens.</li>
+      </ul>
+      <h3>Test 3 · Live forward test</h3>
+      <ol>
+        <li>Open <b>Monitor</b> and pick a run time, for example 1 hour or Until stopped.</li>
+        <li>Press <b>Start observer</b>. It reads the newest closed bar at once, then each new closed bar. Press <b>Enable sound + notifications</b> first so you hear new ML signals (see <b>Alerts</b> above).</li>
+        <li>Watch <b>Predictions</b> and <b>Signal hits</b>. A prediction stays pending until the horizon passes, then it resolves as confirmed (the flip happened) or not.</li>
+        <li>Compare the forward hit rate with the hit rate in the backtest and threshold sweep. They should be close.</li>
+        <li>Press <b>Stop</b> to end the run. Stored rows stay in the database.</li>
+      </ol>
+      <div class="okbox"><b>Readiness rule:</b> there is no fixed number of days. Use the forward data once enough signals are resolved and the forward results agree with the backtest. If they disagree, wait for more data or check the threshold sweep.</div>
+      <p>The <b>resolve</b> command also resolves pending predictions from candles already in the database, for example after a restart or a long pause. Example: <code>python -m zlengine resolve</code>.</p>
+      <h3>Test 4 · Check the indicator against TradingView</h3>
+      <p>The Zero Lag indicator is a direct port of the Pine Script. To confirm that your chart matches the engine:</p>
+      <ol>
+        <li>Open <code>tools/zerolag_tv_check.pine</code> on TradingView. It has plotted lines named ZL Basis, ZL Upper, ZL Lower, ZL Trend, ZL Bull Flip and ZL Bear Flip.</li>
+        <li>Use the same symbol, the same chart timeframe, and the same Length and Band Multiplier as the engine.</li>
+        <li>Chart menu → <b>Export chart data</b> → CSV.</li>
+        <li>Run <code>python -m zlengine verify --csv your_export.csv --length 70 --mult 1.2</code>.</li>
+        <li>The tool prints compared rows, mismatches and the largest gap, then <b>RESULT: MATCH</b> or <b>MISMATCH</b>.</li>
+      </ol>
+      <p>The first bars before both bands exist are empty on TradingView and are skipped by the tool.</p>
+      <h3>Test 5 · Run the built-in tests</h3>
+      <p>The automatic tests check the indicator against an independent transcription of the Pine code, the flip logic, warmup, no-lookahead features, higher-timeframe alignment, per-pair overrides and the training/backtest flow.</p>
+      <pre class="log">python -m unittest discover -s tests
+
+# inside the project again, with the virtual env:
+.venv/bin/python -W ignore -m unittest discover -s tests</pre>
+      <p>All tests should pass with <b>OK</b>.</p>
+      <h3>Test 6 · Try a change on one pair</h3>
+      <ol>
+        <li>Open <b>Config</b>, press <b>Customise</b> on one pair and change one value, for example the entry threshold.</li>
+        <li>Press <b>Save configuration</b>. Run <b>Backtest</b> and compare that pair in <b>Evaluate</b>.</li>
+        <li>Press <b>Reset to general</b> and save. Run <b>Backtest</b> again if you want to compare.</li>
+      </ol>
+      <div class="warnbox">After a structural per-pair change, run Collect (if timeframes changed) and Train before Backtest. Look at the model name in the pair card to confirm which model it used.</div>
+    </div>
+
+    <div class="card gcard" id="g-data" style="margin-bottom:10px">
+      <h2><span class="num">8</span>Data and limits</h2>
+      <ul>
+        <li><b>Deriv</b> is the main source. It uses the public WebSocket market data endpoint and needs no API key. Only closed candles are stored.</li>
+        <li><b>Biquote</b> is the fallback. Its history is short and it never overwrites Deriv bars.</li>
+        <li>Collection is resumable: bars already in the database are not fetched again.</li>
+        <li>Everything is kept in <code>data/</code>: the SQLite database <code>data/zlengine.db</code> and model files in <code>data/models/</code>. Copy this folder to back up.</li>
+        <li>All <b>settings</b> are saved in the database too, so they survive restarts.</li>
+      </ul>
+      <h3>History depth on the public Deriv endpoint</h3>
+      <div class="tablewrap"><table><thead><tr><th>Timeframe</th><th>How far back</th></tr></thead><tbody>
+        <tr><td>1m</td><td>About 1.3 days (EURUSD) to 4 days (BTCUSD)</td></tr>
+        <tr><td>15m</td><td>Up to about 250 days</td></tr>
+        <tr><td>1H</td><td>Up to about 220 days</td></tr>
+        <tr><td>4H</td><td>About 330 days</td></tr>
+        <tr><td>1D</td><td>365 days, plus older daily bars from Biquote</td></tr>
+      </tbody></table></div>
+      <p>This is why the 1m history is short at first. It grows with the observer and repeated collection. For a longer 1m history, switch the scalp execution timeframe to 5m or raise the page limit later.</p>
+      <h3>Phone use</h3>
+      <p>The app can run on a phone through Docker (for example Tinydock). For batteries, the operating system may pause the observer. Start it again or keep the phone charging. On ARM phones the engine uses the scikit-learn model backend; the report shows which backend is active.</p>
+    </div>
+
+    <div class="card gcard" id="g-words" style="margin-bottom:10px">
+      <h2><span class="num">9</span>Words used here</h2>
+      <div class="tablewrap"><table><thead><tr><th>Word</th><th>Meaning</th></tr></thead><tbody>
+        <tr><td>Zero Lag</td><td>The trend indicator. It draws a basis line and two bands and flips trend when price crosses them.</td></tr>
+        <tr><td>Flip</td><td>A change of Zero Lag trend: up (bullish, BUY) or down (bearish, SELL).</td></tr>
+        <tr><td>HTF</td><td>Higher timeframe. Used as a trend filter, for example 1H for a 15m strategy.</td></tr>
+        <tr><td>Early up / down</td><td>A model guess that the next flip will be up or down within the horizon.</td></tr>
+        <tr><td>Exhaustion</td><td>A model guess that the running trend is about to end.</td></tr>
+        <tr><td>Horizon</td><td>How many bars ahead the model looks.</td></tr>
+        <tr><td>Model file</td><td>The saved learned model. One per configuration, plus one for each structurally custom pair.</td></tr>
+        <tr><td>General / custom</td><td>A pair follows the general settings, or has its own override values.</td></tr>
+        <tr><td>Backtest</td><td>A replay on past data with the same rules as live trading, to see how the signals would have done.</td></tr>
+        <tr><td>Out-of-sample</td><td>Data kept away from training, used for the backtest.</td></tr>
+        <tr><td>OOS</td><td>Short for out-of-sample.</td></tr>
+        <tr><td>R</td><td>Risk unit. One R is the loss if the initial stop is hit.</td></tr>
+        <tr><td>ATR</td><td>Average true range, a measure of normal price movement.</td></tr>
+        <tr><td>Probability (p)</td><td>Model confidence from 0 to 1 that the event will happen.</td></tr>
+        <tr><td>Threshold</td><td>The probability level a model must pass to act.</td></tr>
+        <tr><td>Observer</td><td>The live forward test. It saves predictions and outcomes only.</td></tr>
+      </tbody></table></div>
+    </div>
+
+    <div class="card gcard" id="g-cli" style="margin-bottom:10px">
+      <h2><span class="num">10</span>Commands</h2>
+      <pre class="log">python -m zlengine collect [--configs scalp,long]
+python -m zlengine train [--configs ...]
+python -m zlengine backtest [--configs ...]
+python -m zlengine run-all
+python -m zlengine forward [--duration SECONDS] [--configs ...]   # 0 = until stopped
+python -m zlengine resolve
+python -m zlengine serve --host 0.0.0.0 --port 8000
+python -m zlengine verify --csv tv_export.csv --length 70 --mult 1.2
+python -m zlengine status
+python tools/make_report.py reports/first_run.md</pre>
+      <p>Start the web app with <code>python -m zlengine serve</code> and open <code>http://localhost:8000</code>. The README has the full guide, Docker steps and the report of the first run.</p>
+    </div>
+
+    </div>
+  <div class="btns" style="margin-top:12px"><a class="backlink" href="/">← Back to app</a></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Zero Lag ML</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230f2e2b'/%3E%3Cpath d='M4 17 9 11l3.5 3L20 5' stroke='%232dd4bf' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M3 16.5 8.2 10l3.6 3.4L21 4.5" stroke="#2dd4bf" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 4.5H21V10" stroke="#2dd4bf" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 20.5h18" stroke="#33506b" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="1.5 3"/></svg>
+      </div>
+      <div>
+        <h1>Zero Lag ML</h1>
+        <div class="sub" id="subline">loading…</div>
+      </div>
+    </div>
+    <div class="pills" id="pills"></div>
+  </header>
+
+  <div class="alertbar" id="alertbar" style="display:none">
+    <div class="atext" id="alertbar-text"></div>
+    <button class="act" id="alertbar-close" style="padding:5px 10px;flex:none">Dismiss</button>
+  </div>
+
+  <nav class="tabs">
+    <button data-tab="monitor" class="on">Monitor</button>
+    <button data-tab="evaluate">Evaluate</button>
+    <button data-tab="config">Config</button>
+  </nav>
+
+  <!-- ============================ MONITOR ============================ -->
+  <section class="tab on" id="tab-monitor">
+    <p class="help">What the engine holds right now. Use <b>Start observer</b> to record live predictions, or open <b>Evaluate</b> to run the research steps.</p>
+    <div class="grid g4" style="margin-bottom:10px">
+      <div class="stat"><div class="k">Candles stored</div><div class="v" id="s-bars">–</div><div class="s" id="s-bars-sub">candles in the database</div></div>
+      <div class="stat"><div class="k">Models ready</div><div class="v" id="s-models">–</div><div class="s" id="s-models-sub">–</div></div>
+      <div class="stat"><div class="k">Predictions</div><div class="v" id="s-preds">–</div><div class="s" id="s-preds-sub">–</div></div>
+      <div class="stat"><div class="k">Signal hits</div><div class="v" id="s-sig">–</div><div class="s" id="s-sig-sub">–</div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:10px">
+      <h3>Live observer <span class="tag" id="fwd-tag">no runs yet</span></h3>
+      <p class="help">Reads live candles, saves model predictions and checks later if they were right. It sends no orders.</p>
+      <div class="btns" style="align-items:center">
+        <select id="fwd-dur" style="width:auto;flex:1 1 130px" aria-label="Run time">
+          <option value="120">2 minutes</option>
+          <option value="300" selected>5 minutes</option>
+          <option value="900">15 minutes</option>
+          <option value="3600">1 hour</option>
+          <option value="0">Until stopped</option>
+        </select>
+        <button class="act primary" id="btn-forward">Start observer</button>
+        <button class="act danger" id="btn-stop-fwd" disabled>Stop</button>
+      </div>
+      <div class="jobline" id="fwd-line">The observer records predictions and outcomes only. It sends no orders.</div>
+      <pre class="log" id="fwd-log" style="display:none"></pre>
+    </div>
+
+    <div class="card" style="margin-bottom:10px">
+      <h3>Signal alerts <span class="tag" id="alert-tag">not enabled</span></h3>
+      <p class="help">When an ML signal fires, a banner shows on every tab. Enable alerts once in this browser to hear a beep, feel a vibration (on phones that support it) and get a browser notification. The banner, sound and vibration repeat until you press <b>Dismiss</b>. Set the repeat interval and the phone push (ntfy) on the Config tab. Read the <a href="/guide#g-alerts">Learn more guide</a> for details.</p>
+      <div class="btns"><button class="act" id="btn-enable-alerts">Enable sound + notifications</button><button class="act" id="btn-test-alert">Send test alert</button></div>
+      <div class="tablewrap" style="margin-top:10px"><table id="t-alerts"><tbody><tr><td class="empty">No alerts yet. Signals appear here while the observer runs.</td></tr></tbody></table></div>
+    </div>
+
+    <div class="card" style="margin-bottom:10px">
+      <h3>Latest bar readings <span class="tag">final models</span></h3>
+      <p class="help">The newest closed bar for each pair: Zero Lag trend (BULL / BEAR / FLAT) and model probabilities. <b>p</b> = model probability. <b>HTF</b> = trend on the higher timeframe. These rows are observations, not trading signals.</p>
+      <div class="tablewrap"><table id="t-last-eval"><tbody><tr><td class="empty">No evaluations yet. Start the observer or run the pipeline.</td></tr></tbody></table></div>
+    </div>
+
+    <div class="card" style="margin-bottom:10px">
+      <h3>Recent predictions <span class="tag" id="pred-tag"></span></h3>
+      <p class="help">One row per model call on a closed bar. Resolved rows show what happened next. <b>SIGNAL</b> = probability passed the entry threshold and the higher timeframe agrees.</p>
+      <div class="tablewrap"><table id="t-preds"><tbody><tr><td class="empty">No predictions recorded yet.</td></tr></tbody></table></div>
+    </div>
+
+    <div class="card">
+      <h3>Candles stored</h3>
+      <p class="help">History per symbol and timeframe. Collect adds older bars. The observer adds new bars as they close.</p>
+      <div class="tablewrap"><table id="t-data"><tbody><tr><td class="empty">No candles yet.</td></tr></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- ============================ EVALUATE ============================ -->
+  <section class="tab" id="tab-evaluate">
+    <div class="card" style="margin-bottom:10px">
+      <h3>Research steps <span class="tag" id="pipe-tag">collect → train → backtest</span></h3>
+      <p class="help">Run the steps in order. Each step uses the settings on the Config tab. <b>Run all</b> does the three steps in a row.</p>
+      <div class="btns">
+        <button class="act" data-job="collect">1 · Collect candles</button>
+        <button class="act" data-job="train">2 · Train models</button>
+        <button class="act" data-job="backtest">3 · Backtest</button>
+        <button class="act primary" data-job="run-all">Run all</button>
+      </div>
+      <div class="jobline" id="pipe-line">Collect pulls candles and indicator states. Train fits the four models per configuration. Backtest compares Zero Lag alone with ML-assisted signals on the test window.</div>
+      <pre class="log" id="pipe-log" style="display:none"></pre>
+    </div>
+
+    <p class="help">Results from the last run. <b>Zero Lag</b> = indicator only. <b>ML-assisted</b> = indicator plus model early entries and exhaustion exits. The test window is data the models never saw.</p>
+    <div class="seg" id="eval-seg"></div>
+    <div id="eval-body"><div class="card"><div class="empty">No evaluation yet. Run the pipeline first.</div></div></div>
+
+    <div class="card" style="margin-top:10px">
+      <h3>Recent price and probabilities <span class="tag" id="chart-tag"></span></h3>
+      <p class="help">Top: close price with the Zero Lag basis and bands. Arrows mark flips. Bottom: model probability of an early up or down move, with the entry threshold line.</p>
+      <div class="seg" id="chart-sym"></div>
+      <div class="legend"><span><i style="background:#c3ced9"></i>Close</span><span><i style="background:#2dd4bf"></i>ZL basis</span><span><i style="background:#f87171"></i>Bands</span><span><i style="background:#fbbf24"></i>Flip</span></div>
+      <div class="chartbox"><canvas id="c-price" height="220"></canvas></div>
+      <div class="legend" style="margin-top:8px"><span><i style="background:#2dd4bf"></i>P(early up)</span><span><i style="background:#f87171"></i>P(early down)</span><span><i style="background:#fbbf24"></i>Threshold</span></div>
+      <div class="chartbox"><canvas id="c-prob" height="150"></canvas></div>
+      <div class="note">Not enough candles or no model yet? Run Collect and Train first. The chart shows the newest 240 bars.</div>
+    </div>
+  </section>
+
+  <!-- ============================ CONFIG ============================ -->
+  <section class="tab" id="tab-config">
+    <p class="help">Edit the settings here. Changes apply after you press <b>Save configuration</b>. Thresholds, costs and per-pair values apply to the next Train, Backtest and live observer. Retrain after you change length, multiplier, horizon or timeframes.</p>
+    <div id="cfg-body"><div class="card"><div class="empty">Loading…</div></div></div>
+
+    <div class="card" style="margin-top:10px">
+      <h3>Learn more <span class="tag">guide page</span></h3>
+      <p class="help">Open the guide page for the app, every setting and table, alerts, how to test the data, data limits and commands.</p>
+      <div class="btns"><a class="guidebtn" href="/guide">Open Learn more →</a></div>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const fmt = (v, d=2) => (v===null||v===undefined||Number.isNaN(v)) ? "–" : (typeof v==="number" ? (Number.isInteger(v)&&d===0 ? String(v) : v.toFixed(d)) : String(v));
+const pct = (v, d=1) => (v===null||v===undefined) ? "–" : (v*100).toFixed(d)+"%";
+const tfName = s => ({60:"1m",300:"5m",900:"15m",1800:"30m",3600:"1H",14400:"4H",86400:"1D"}[s] || s+"s");
+const dt = e => { if(!e) return "–"; const d=new Date(e*1000); return d.toISOString().slice(5,16).replace("T"," ") };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let STATE = null, EVAL = null, CONFIG = null, TAB = "monitor", EVAL_CID = null, CHART_SYM = null, CHART_DATA = null;
+let refreshTimer = null, pollTimer = null;
+
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove("on"), 3200); }
+async function api(path, opts){ const r = await fetch(path, opts); let j=null; try{ j=await r.json(); }catch(e){} if(!r.ok){ throw new Error((j&&j.detail) ? (typeof j.detail==="string"?j.detail:JSON.stringify(j.detail)) : ("HTTP "+r.status)); } return j; }
+
+/* ---------------- tabs ---------------- */
+$$("nav.tabs button").forEach(b => b.addEventListener("click", () => {
+  TAB = b.dataset.tab;
+  $$("nav.tabs button").forEach(x => x.classList.toggle("on", x===b));
+  $$("section.tab").forEach(s => s.classList.toggle("on", s.id==="tab-"+TAB));
+  window.scrollTo({top:0, behavior:"auto"});
+  if(TAB==="evaluate") loadEvaluation();
+  if(TAB==="config") loadConfig();
+  if(TAB==="monitor") refresh();
+}));
+
+/* ---------------- status ---------------- */
+function renderPills(s){
+  const f = s.forward || {};
+  const running = !!f.running;
+  const target = s.running_job || "";
+  let pills = `<span class="pill ${running?'ok':''}"><span class="dot ${running?'live':''}"></span>observer ${running?'live':'idle'}</span>`;
+  if(target && target!=="forward") pills += `<span class="pill warn"><span class="dot live"></span>${esc(target)} running</span>`;
+  pills += `<span class="pill">${esc(s.backend)}</span>`;
+  $("#pills").innerHTML = pills;
+  $("#subline").textContent = `v${s.version} · ${new Date(s.time*1000).toISOString().slice(0,16).replace("T"," ")} UTC`;
+}
+
+function renderMonitor(s){
+  const bars = (s.data||[]).reduce((a,c)=>a+c.bars,0);
+  $("#s-bars").textContent = bars.toLocaleString();
+  $("#s-bars-sub").textContent = (s.data||[]).length + " symbol/timeframe series";
+  const mcount = Object.keys(s.models||{}).length;
+  const expModels = s.expected_models || Object.keys(s.strategies||{}).length;
+  $("#s-models").textContent = mcount + " / " + expModels;
+  $("#s-models-sub").textContent = mcount ? Object.keys(s.models).join(" · ") : "run Train to build models";
+  const pr = s.predictions || {};
+  $("#s-preds").textContent = ((pr.pending||0)+(pr.resolved||0)).toLocaleString();
+  $("#s-preds-sub").textContent = `${pr.pending||0} pending · ${pr.resolved||0} resolved`;
+  $("#s-sig").textContent = `${pr.signals_confirmed||0} / ${pr.signals_resolved||0}`;
+  $("#s-sig-sub").textContent = `${pr.signals||0} signals recorded`;
+
+  const f = s.forward || {};
+  const running = !!f.running;
+  $("#btn-forward").disabled = running || !!s.running_job;
+  $("#btn-stop-fwd").disabled = !running;
+  $("#fwd-tag").textContent = running ? `live since ${dt(f.started_at)}` : (f.ended_at ? `last stopped ${dt(f.ended_at)}` : "no runs yet");
+  if(running){
+    $("#fwd-line").innerHTML = `<span class="bull">● observing</span> · evaluations ${f.evaluations||0} · resolved ${f.resolutions||0} · ${esc((f.symbols||[]).join(", "))}`;
+  } else if(f.ended_at && !s.running_job){
+    $("#fwd-line").textContent = `Last run: ${f.evaluations||0} evaluations, ${f.resolutions||0} resolutions. Last event ${dt(f.last_event)}.`;
+  }
+  if(running && f.errors && f.errors.length){ $("#fwd-line").innerHTML += `<br><span class="bear">${esc(f.errors[f.errors.length-1])}</span>`; }
+
+  // last readings from recent predictions (latest epoch per config+symbol)
+  const latest = {};
+  for(const p of (s.recent||[])){
+    const k = p.config_id+"|"+p.symbol;
+    if(!latest[k] || p.epoch > latest[k].epoch){ latest[k] = {config_id:p.config_id, symbol:p.symbol, epoch:p.epoch, price:p.price, zl_trend:p.zl_trend, htf_trend:p.htf_trend, status:p.status}; }
+    if(p.direction==="up") latest[k].pu = p.prob; else latest[k].pd = p.prob;
+  }
+  const le = f.last_eval;
+  const rows = Object.values(latest).sort((a,b)=>b.epoch-a.epoch);
+  $("#t-last-eval").innerHTML = rows.length ? `<thead><tr><th>Config / symbol</th><th>Bar</th><th>Close</th><th>ZL trend</th><th>HTF</th><th>P(up)</th><th>P(down)</th></tr></thead><tbody>` +
+    rows.map(r => {
+      const isLast = le && le.config_id===r.config_id && le.symbol===r.symbol;
+      const pu = isLast && le.prob_up_early!==null ? le.prob_up_early : r.pu;
+      const pd = isLast && le.prob_down_early!==null ? le.prob_down_early : r.pd;
+      const zl = r.zl_trend===1 ? '<span class="badge buy">BULL</span>' : (r.zl_trend===-1 ? '<span class="badge sell">BEAR</span>' : '<span class="badge dim">FLAT</span>');
+      const htf = r.htf_trend===1 ? '<span class="bull">bull</span>' : (r.htf_trend===-1 ? '<span class="bear">bear</span>' : '–');
+      return `<tr><td>${esc(r.config_id)} / ${esc(r.symbol)}</td><td>${dt(r.epoch)}</td><td>${fmt(r.price, r.price<10?5:2)}</td><td>${zl}</td><td>${htf}</td><td class="${pu>=0.6?'amber':''}">${fmt(pu,3)}</td><td class="${pd>=0.6?'amber':''}">${fmt(pd,3)}</td></tr>`;
+    }).join("") + "</tbody>" : `<tbody><tr><td class="empty">No evaluations yet. Start the observer or run the pipeline.</td></tr></tbody>`;
+
+  const preds = s.recent || [];
+  $("#pred-tag").textContent = `${preds.length} latest`;
+  $("#t-preds").innerHTML = preds.length ? `<thead><tr><th>Config / symbol</th><th>Bar</th><th>Dir</th><th>Prob</th><th>Signal</th><th>Outcome</th></tr></thead><tbody>` +
+    preds.map(p => {
+      const oc = p.outcome;
+      let out = '<span class="badge dim">pending</span>';
+      if(oc){
+        out = oc.confirmed ? `<span class="badge ok">hit ${oc.lead_bars}b early</span>` : `<span class="badge bad">no flip</span>`;
+        if(oc.confirmed) out += ` <span class="muted small">MFE ${fmt(oc.mfe_atr,2)} · MAE ${fmt(oc.mae_atr,2)} ATR · entry +${fmt(oc.improvement_atr,2)}</span>`;
+      }
+      return `<tr><td>${esc(p.config_id)} / ${esc(p.symbol)}</td><td>${dt(p.epoch)}</td><td>${p.direction==="up"?'<span class="bull">up</span>':'<span class="bear">down</span>'}</td><td class="${p.prob>=p.threshold?'amber':''}">${fmt(p.prob,3)}</td><td>${p.signal?'<span class="badge sig">SIGNAL</span>':'<span class="muted">–</span>'}</td><td>${out}</td></tr>`;
+    }).join("") + "</tbody>" : `<tbody><tr><td class="empty">No predictions recorded yet.</td></tr></tbody>`;
+
+  $("#t-data").innerHTML = (s.data||[]).length ? `<thead><tr><th>Symbol</th><th>TF</th><th>Bars</th><th>First</th><th>Last</th></tr></thead><tbody>` +
+    s.data.map(d => `<tr><td>${esc(d.symbol)}</td><td>${esc(d.tf)}</td><td>${d.bars.toLocaleString()}</td><td>${dt(d.first_epoch)}</td><td>${dt(d.last_epoch)}</td></tr>`).join("") + "</tbody>" : `<tbody><tr><td class="empty">No candles yet.</td></tr></tbody>`;
+}
+
+async function refresh(){
+  try{
+    STATE = await api("/api/status");
+    renderPills(STATE);
+    renderMonitor(STATE);
+    if(TAB==="evaluate" && EVAL) renderEvaluation();
+    updateJobUI();
+  }catch(e){ toast("Refresh failed: "+e.message); }
+}
+
+/* ---------------- jobs ---------------- */
+const JOB_LABEL = {collect:"Collect", train:"Train", backtest:"Backtest", "run-all":"Pipeline", forward:"Observer", resolve:"Resolve"};
+function updateJobUI(){
+  if(!STATE) return;
+  const running = STATE.running_job;
+  $$("button[data-job]").forEach(b => { b.disabled = !!running; });
+  const pipeLine = $("#pipe-line");
+  if(running && running!=="forward"){
+    pipeLine.innerHTML = `<span class="amber"><span class="dot live"></span>${esc(JOB_LABEL[running]||running)} running…</span>`;
+  }
+  loadJobLogs();
+}
+async function loadJobLogs(){
+  try{
+    const j = await api("/api/jobs");
+    const jobs = j.jobs || {};
+    for(const name of ["run-all","collect","train","backtest"]){
+      const job = jobs[name];
+      if(!job) continue;
+      const logEl = $("#pipe-log");
+      if(job.log && job.log.length){ logEl.style.display="block"; logEl.textContent = job.log.join("\n"); logEl.scrollTop = logEl.scrollHeight; }
+      if(job.status==="error" && job===jobs["run-all"] || (job.status==="error" && !jobs["run-all"])){ $("#pipe-line").innerHTML = `<span class="bear">${esc(name)} failed: ${esc(job.error||"")}</span>`; }
+    }
+    const fj = jobs.forward;
+    if(fj && fj.log && fj.log.length){ const el=$("#fwd-log"); el.style.display="block"; el.textContent = fj.log.join("\n"); el.scrollTop = el.scrollHeight; }
+  }catch(e){}
+}
+$$("button[data-job]").forEach(b => b.addEventListener("click", async () => {
+  try{
+    await api("/api/jobs/"+b.dataset.job, {method:"POST"});
+    toast("Started: " + (JOB_LABEL[b.dataset.job]||b.dataset.job));
+    await refresh();
+    if(!pollTimer) pollTimer = setInterval(async () => { await refresh(); }, 3000);
+  }catch(e){ toast(e.message); }
+}));
+$("#btn-forward").addEventListener("click", async () => {
+  try{
+    const d = parseInt($("#fwd-dur").value,10);
+    await api("/api/jobs/forward" + (d>0 ? ("?duration="+d) : ""), {method:"POST"});
+    toast("Observer started");
+    await refresh();
+    if(!pollTimer) pollTimer = setInterval(async () => { await refresh(); }, 3000);
+  }catch(e){ toast(e.message); }
+});
+$("#btn-stop-fwd").addEventListener("click", async () => {
+  try{ await api("/api/forward/stop", {method:"POST"}); toast("Stopping observer…"); }catch(e){ toast(e.message); }
+});
+
+/* ---------------- charts ---------------- */
+function prepCanvas(cv, h){
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 320;
+  cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+  cv.style.height = h+"px";
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  return {ctx, w, h};
+}
+function drawAxes(ctx, w, h, pad, ymin, ymax, n, labels){
+  ctx.font = "10px ui-monospace,Menlo,monospace"; ctx.fillStyle = "#5f6f80"; ctx.strokeStyle = "#1a2431"; ctx.lineWidth = 1;
+  for(let i=0;i<=4;i++){
+    const y = pad.t + (h-pad.t-pad.b) * i/4;
+    ctx.beginPath(); ctx.moveTo(pad.l, Math.round(y)+.5); ctx.lineTo(w-pad.r, Math.round(y)+.5); ctx.stroke();
+    const val = ymax - (ymax-ymin)*i/4;
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillText(val.toFixed(Math.abs(ymax-ymin) >= 20 ? 1 : 2), pad.l-6, y);
+  }
+  if(labels && labels.length){
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const step = Math.max(1, Math.ceil(n/4));
+    for(let i=0;i<n;i+=step){
+      const x = pad.l + (w-pad.l-pad.r) * (n===1?0:i/(n-1));
+      ctx.fillText(labels[i], x, h-pad.b+6);
+    }
+  }
+}
+function drawSeries(cv, h, opts){
+  // opts: {pad, ymin, ymax, n, labels, series:[{ys, color, width, dash}], hlines:[{y,color,dash}], points:[{i,y,color,shape}]}
+  const {ctx, w} = prepCanvas(cv, h);
+  const pad = opts.pad || {l:44,r:8,t:8,b:20};
+  const n = opts.n, ymin = opts.ymin, ymax = opts.ymax;
+  const xOf = i => pad.l + (w-pad.l-pad.r) * (n<=1 ? 0.5 : i/(n-1));
+  const yOf = v => pad.t + (h-pad.t-pad.b) * (1 - (v-ymin)/((ymax-ymin)||1));
+  drawAxes(ctx, w, h, pad, ymin, ymax, n, opts.labels);
+  for(const hl of (opts.hlines||[])){
+    if(hl.y < ymin || hl.y > ymax) continue;
+    ctx.save(); ctx.strokeStyle = hl.color; ctx.lineWidth = 1; ctx.setLineDash(hl.dash||[4,4]);
+    ctx.beginPath(); ctx.moveTo(pad.l, yOf(hl.y)); ctx.lineTo(w-pad.r, yOf(hl.y)); ctx.stroke(); ctx.restore();
+  }
+  for(const s of (opts.series||[])){
+    ctx.save(); ctx.strokeStyle = s.color; ctx.lineWidth = s.width||1.6 || 1; ctx.lineJoin="round"; ctx.lineCap="round";
+    if(s.dash) ctx.setLineDash(s.dash);
+    ctx.beginPath(); let started=false;
+    for(let i=0;i<s.ys.length;i++){
+      const v = s.ys[i]; if(v===null||v===undefined||!isFinite(v)){ started=false; continue; }
+      const x = xOf(i), y = yOf(v);
+      if(!started){ ctx.moveTo(x,y); started=true; } else ctx.lineTo(x,y);
+    }
+    ctx.stroke(); ctx.restore();
+  }
+  for(const p of (opts.points||[])){
+    const x = xOf(p.i), y = yOf(p.y);
+    if(y < pad.t-2 || y > h-pad.b+2) continue;
+    ctx.fillStyle = p.color;
+    if(p.shape==="up"){ ctx.beginPath(); ctx.moveTo(x,y+7); ctx.lineTo(x-5,y+15); ctx.lineTo(x+5,y+15); ctx.closePath(); ctx.fill(); }
+    else if(p.shape==="down"){ ctx.beginPath(); ctx.moveTo(x,y-7); ctx.lineTo(x-5,y-15); ctx.lineTo(x+5,y-15); ctx.closePath(); ctx.fill(); }
+    else { ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2); ctx.fill(); }
+  }
+}
+function drawEquityChart(cv, baseEq, mlEq, h){
+  const all = [...baseEq.map(p=>p[1]), ...mlEq.map(p=>p[1]), 0];
+  let ymin = Math.min(...all), ymax = Math.max(...all);
+  const padR = (ymax-ymin)*0.08 || 1; ymin -= padR; ymax += padR;
+  const n = Math.max(baseEq.length, mlEq.length, 2);
+  const pad = {l:44,r:8,t:8,b:20};
+  const {ctx, w} = prepCanvas(cv, h);
+  const xOf = i => pad.l + (w-pad.l-pad.r) * (n<=1 ? 0.5 : i/(n-1));
+  const yOf = v => pad.t + (h-pad.t-pad.b) * (1 - (v-ymin)/((ymax-ymin)||1));
+  drawAxes(ctx, w, h, pad, ymin, ymax, n, null);
+  ctx.save(); ctx.strokeStyle="#2a3644"; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(pad.l,yOf(0)); ctx.lineTo(w-pad.r,yOf(0)); ctx.stroke(); ctx.restore();
+  for(const [eq,color] of [[baseEq,"#8b9aab"],[mlEq,"#2dd4bf"]]){
+    ctx.save(); ctx.strokeStyle=color; ctx.lineWidth=2; ctx.lineJoin="round";
+    ctx.beginPath(); eq.forEach((p,i)=>{ const x=xOf(i), y=yOf(p[1]); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.stroke(); ctx.restore();
+  }
+  ctx.font="10px ui-monospace,monospace"; ctx.fillStyle="#5f6f80"; ctx.textAlign="left"; ctx.textBaseline="bottom";
+  ctx.fillText("trade #", pad.l, h-4);
+}
+
+/* ---------------- evaluation ---------------- */
+async function loadEvaluation(){
+  try{
+    EVAL = await api("/api/evaluation");
+    if(!EVAL_CID || !EVAL[EVAL_CID]) EVAL_CID = Object.keys(EVAL)[0];
+    renderEvalSeg();
+    renderEvaluation();
+  }catch(e){ toast("Evaluation failed: "+e.message); }
+}
+function renderEvalSeg(){
+  if(!EVAL) return;
+  $("#eval-seg").innerHTML = Object.keys(EVAL).map(cid => `<button data-cid="${esc(cid)}" class="${cid===EVAL_CID?'on':''}">${esc(cid)}</button>`).join("");
+  $$("#eval-seg button").forEach(b => b.addEventListener("click", () => { EVAL_CID=b.dataset.cid; CHART_SYM=null; renderEvalSeg(); renderEvaluation(); }));
+}
+function metricRow(label, a, b, opts={}){
+  const goodHigh = opts.goodHigh !== false;
+  const d = (a!==null&&a!==undefined&&b!==null&&b!==undefined) ? b-a : null;
+  const better = (d===null) ? null : (goodHigh ? d>0 : d<0);
+  const cls = better===null ? "" : (better ? "bull" : (Math.abs(d)>1e-9 ? "bear" : ""));
+  return `<tr><td>${esc(label)}</td><td>${opts.f?pct(a):fmt(a, opts.d??2)}</td><td>${opts.f?pct(b):fmt(b, opts.d??2)}</td><td class="${cls}">${d===null?"–":((d>0?"+":"")+(opts.f? pct(d,1) : d.toFixed(opts.d??2)))}</td></tr>`;
+}
+function modelTable(model){
+  const m = model.metrics || {};
+  const order = ["up_early","down_early","up_exhaust","down_exhaust"];
+  const names = {up_early:"Early up (before BUY)", down_early:"Early down (before SELL)", up_exhaust:"Up-trend exhaustion", down_exhaust:"Down-trend exhaustion"};
+  return `<div class="tablewrap"><table><thead><tr><th>Target</th><th>Test rows</th><th>Base rate</th><th>AUC</th><th>Avg precision</th><th>Brier</th><th>Precision @thr</th><th>Recall @thr</th></tr></thead><tbody>` +
+    order.filter(t=>m[t]).map(t => { const x=m[t]; return `<tr><td>${names[t]}</td><td>${x.n_test??"–"}</td><td>${pct(x.base_rate)}</td><td class="${x.auc>=0.6?'bull':(x.auc<0.55?'bear':'')}">${fmt(x.auc,3)}</td><td>${fmt(x.average_precision,3)}</td><td>${fmt(x.brier,3)}</td><td>${pct(x.precision)}</td><td>${pct(x.recall)}</td></tr>`; }).join("") +
+    `</tbody></table></div>`;
+}
+function renderEvaluation(){
+  if(!EVAL) return;
+  const body = $("#eval-body");
+  const conf = EVAL[EVAL_CID];
+  if(!conf){ body.innerHTML = `<div class="card"><div class="empty">No evaluation for this configuration.</div></div>`; return; }
+  const model = conf.model;
+  const symOrder = ["XAUUSD","BTCUSD","EURUSD"];
+  const syms = Object.keys(conf.symbols||{}).sort((a,b) => { const ia=symOrder.indexOf(a), ib=symOrder.indexOf(b); return (ia<0?99:ia)-(ib<0?99:ib); });
+  if(!model && !syms.length){ body.innerHTML = `<div class="card"><div class="empty">No model or backtest for ${esc(EVAL_CID)} yet. Run the pipeline.</div></div>`; return; }
+  let html = "";
+  const metricHelp = `<details class="more"><summary>What do these numbers mean?</summary><div class="note"><b>Test rows</b>: bars in the test window. <b>Base rate</b>: how often the event happens anyway. <b>AUC</b>: ranking skill; 0.5 = random, above 0.6 is good. <b>Avg precision</b>: precision over all thresholds; compare with base rate. <b>Brier</b>: probability error, lower is better. <b>Precision @thr</b>: how often a "yes" at your threshold is right. <b>Recall @thr</b>: share of real events caught at your threshold. More in the <a href="/guide#g-evaluate">Learn more guide</a>.</div></details>`;
+  if(model){
+    html += `<div class="card" style="margin-bottom:10px"><h3>Model results · general (${esc(EVAL_CID)}) <span class="tag">${esc(model.backend)} · ${dt(model.created_at)} · ${model.n_rows} rows</span></h3>${modelTable(model)}${metricHelp}<div class="note">Test window: last 15% of bars, after the 70% train and 15% validation slices. Precision and recall use the general thresholds. Pairs with structural overrides use their own model below.</div></div>`;
+  }
+  for(const [aid, pm] of Object.entries(conf.pair_models||{})){
+    html += `<div class="card" style="margin-bottom:10px"><h3>Pair model · ${esc(aid)} <span class="tag">${esc(pm.backend)} · ${dt(pm.created_at)} · ${pm.n_rows} rows</span></h3>${modelTable(pm)}${metricHelp}<div class="note">Trained on this pair's own structural settings (timeframe, length, multiplier or horizon).</div></div>`;
+  }
+  if(!syms.length){ html += `<div class="card"><div class="empty">No backtest yet for ${esc(EVAL_CID)}.</div></div>`; }
+  for(const sym of syms){
+    const b = conf.symbols[sym];
+    const bm = b.baseline?.metrics || {}, mm = b.ml?.metrics || {};
+    const ef = b.effective || {};
+    const custom = (b.overridden||[]).length > 0;
+    const effText = `Exec ${tfName(ef.exec_tf)} · HTF ${tfName(ef.htf_tf)} · horizon ${ef.horizon} · length ${ef.length} · x${ef.mult} · entry ${fmt(ef.entry_threshold,2)} · exhaust ${fmt(ef.exhaust_threshold,2)}`;
+    html += `<div class="card" style="margin-bottom:10px">
+      <div class="symhead"><div><span class="name">${esc(sym)}</span> <span class="meta">${esc(EVAL_CID)}</span></div><div class="meta">Test window ${dt(b.oos_start)} → ${dt(b.oos_end)} · cost ${fmt(b.cost,5)}/side</div></div>
+      <div class="effline"><span class="badge ${custom?'custom':'general'}">${custom?'custom':'general'}</span> ${esc(effText)} · model <b>${esc(b.artifact_id||EVAL_CID)}</b>${custom ? ` · overrides: ${esc((b.overridden||[]).join(", "))}` : " · follows general settings"}</div>
+      <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Test window results</th><th>Zero Lag</th><th>ML-assisted</th><th>Change</th></tr></thead><tbody>
+        ${metricRow("Trades", bm.trades, mm.trades, {d:0})}
+        ${metricRow("Total R", bm.total_r, mm.total_r, {d:2})}
+        ${metricRow("Win rate", bm.win_rate, mm.win_rate, {f:true})}
+        ${metricRow("Profit factor", bm.profit_factor, mm.profit_factor, {d:2})}
+        ${metricRow("Max drawdown (R)", bm.max_drawdown_r, mm.max_drawdown_r, {d:2, goodHigh:false})}
+        ${metricRow("Avg trade (R)", bm.avg_r, mm.avg_r, {d:3})}
+        ${metricRow("Early entries", 0, mm.early_trades, {d:0})}
+      </tbody></table></div>
+      <details class="more"><summary>What do these numbers mean?</summary><div class="note"><b>Trades</b>: closed trades. <b>R</b>: risk unit = initial stop distance. <b>Total R</b>: total profit or loss. <b>Win rate</b>: share of winning trades. <b>Profit factor</b>: wins divided by losses, above 1 is profit. <b>Max drawdown</b>: worst drop from a peak, lower is better. <b>Early entries</b>: ML trades that entered before Zero Lag confirmed. <b>Change</b>: ML minus Zero Lag; green is better.</div></details>
+      <div class="chartbox" style="margin-top:10px"><canvas id="eq-${esc(sym)}" height="150"></canvas></div>
+      <div class="legend"><span><i style="background:#8b9aab"></i>Zero Lag</span><span><i style="background:#2dd4bf"></i>ML-assisted</span></div>
+      <details open><summary>Early signal details</summary><div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Direction</th><th>Signals</th><th>Hit rate</th><th>Median lead</th><th>MFE ATR</th><th>MAE ATR</th><th>Adverse first</th><th>Better entry</th><th>Entry gain ATR</th><th>PnL ML vs ZL (ATR)</th></tr></thead><tbody>` +
+        ["up","down"].map(d => { const e = b.early_signals?.directions?.[d]?.configured || {}; const dirName = d==="up"?"Early up":"Early down"; return `<tr><td>${dirName}</td><td>${e.n_signals??0}</td><td>${pct(e.hit_rate)}</td><td>${fmt(e.median_lead_bars,1)} bars</td><td>${fmt(e.mean_mfe_atr,2)}</td><td>${fmt(e.mean_mae_atr,2)}</td><td>${pct(e.adverse_first_rate)}</td><td>${pct(e.pct_better_entry)}</td><td>${fmt(e.mean_entry_improvement_atr,2)}</td><td>${fmt(e.mean_pnl_ml_atr,2)} vs ${fmt(e.mean_pnl_zl_atr,2)}</td></tr>`; }).join("") +
+        `</tbody></table></div>
+        <div class="note"><b>Hit rate</b>: Zero Lag confirmed within the horizon. <b>Median lead</b>: bars between the early call and the confirmation. <b>MFE / MAE</b>: best and worst move for the call, in ATR. <b>Adverse first</b>: 1 ATR went against the trade before 1 ATR went for it. <b>Better entry</b>: how often the early entry price beat the Zero Lag entry price. <b>Entry gain</b>: price advantage in ATR. <b>PnL</b>: both entries with the same exit.</div>
+        <div class="tablewrap" style="margin-top:8px"><table><thead><tr><th>Threshold sweep (early up)</th><th>Signals</th><th>Hit rate</th><th>HTF-filtered signals</th><th>HTF hit rate</th></tr></thead><tbody>` +
+        Object.entries(b.early_signals?.directions?.up?.thresholds || {}).map(([thr,s]) => `<tr><td>p ≥ ${thr}</td><td>${s.n_signals??0}</td><td>${pct(s.hit_rate)}</td><td>${s.htf_filtered?.n_signals??"–"}</td><td>${pct(s.htf_filtered?.hit_rate)}</td></tr>`).join("") +
+        `</tbody></table></div>
+        <div class="note">Use this table to pick an entry threshold from data. Higher thresholds give fewer signals, usually with a higher hit rate.</div></details>
+    </div>`;
+  }
+  body.innerHTML = html;
+  for(const sym of syms){
+    const b = conf.symbols[sym];
+    const cv = document.getElementById("eq-"+sym);
+    if(cv) drawEquityChart(cv, b.baseline?.equity || [], b.ml?.equity || [], 150);
+  }
+  // chart symbol selector
+  const chartSyms = syms.length ? syms : [];
+  if(!CHART_SYM || !chartSyms.includes(CHART_SYM)) CHART_SYM = chartSyms[0] || null;
+  $("#chart-sym").innerHTML = chartSyms.map(s => `<button data-s="${esc(s)}" class="${s===CHART_SYM?'on':''}">${esc(s)}</button>`).join("");
+  $$("#chart-sym button").forEach(btn => btn.addEventListener("click", () => { CHART_SYM=btn.dataset.s; renderEvaluation(); }));
+  if(CHART_SYM) loadChart(EVAL_CID, CHART_SYM);
+}
+async function loadChart(cid, sym){
+  try{
+    const d = await api(`/api/chart?config_id=${encodeURIComponent(cid)}&symbol=${encodeURIComponent(sym)}&limit=240`);
+    CHART_DATA = d;
+    const bars = d.bars; const n = bars.length;
+    if(!n) return;
+    $("#chart-tag").textContent = `${cid}/${sym} · ${tfName(d.exec_tf)} · ${dt(bars[0].epoch)} → ${dt(bars[n-1].epoch)}`;
+    const closes = bars.map(b=>b.close), up=bars.map(b=>b.upper), lo=bars.map(b=>b.lower), zl=bars.map(b=>b.zlema);
+    let ymin = Math.min(...bars.map(b=>b.low), ...lo.filter(v=>v!==null));
+    let ymax = Math.max(...bars.map(b=>b.high), ...up.filter(v=>v!==null));
+    const padY = (ymax-ymin)*0.05 || 1; ymin-=padY; ymax+=padY;
+    const points = [];
+    bars.forEach((b,i) => { if(b.bull_flip) points.push({i, y:b.low, color:"#2dd4bf", shape:"up"}); if(b.bear_flip) points.push({i, y:b.high, color:"#f87171", shape:"down"}); });
+    const labels = bars.map(b => new Date(b.epoch*1000).toISOString().slice(5,16).replace("T"," "));
+    drawSeries(document.getElementById("c-price"), 220, {n, ymin, ymax, labels, pad:{l:52,r:8,t:10,b:20},
+      series:[{ys:up, color:"#f87171", width:1, dash:[3,3]},{ys:lo, color:"#f87171", width:1, dash:[3,3]},{ys:zl, color:"#2dd4bf", width:1.4},{ys:closes, color:"#c3ced9", width:1.6}], points});
+    const pu = bars.map(b=>b.prob_up_early), pd = bars.map(b=>b.prob_down_early);
+    drawSeries(document.getElementById("c-prob"), 150, {n, ymin:0, ymax:1, labels:null, pad:{l:52,r:8,t:8,b:8},
+      series:[{ys:pu, color:"#2dd4bf", width:1.5},{ys:pd, color:"#f87171", width:1.5}],
+      hlines:[{y:d.entry_threshold, color:"#fbbf24", dash:[5,4]}]});
+  }catch(e){ $("#chart-tag").textContent = e.message; }
+}
+
+/* ---------------- config ---------------- */
+async function loadConfig(){
+  try{
+    CONFIG = await api("/api/config");
+    renderConfig();
+  }catch(e){ toast("Config failed: "+e.message); }
+}
+function numInput(label, path, val, step){
+  return `<label class="f"><span>${esc(label)}</span><input type="number" step="${step||"any"}" data-path="${path}" value="${val}"></label>`;
+}
+function numField(label, hint, path, val, step){
+  return `<label class="f"><span>${esc(label)}</span><small class="hint">${esc(hint)}</small><input type="number" step="${step||"any"}" data-path="${path}" value="${val}"></label>`;
+}
+const PAIR_TFS = [60,300,900,1800,3600,14400,86400];
+const OVR_STRUCT = ["exec_tf","htf_tf","length","mult","horizon"];
+const OVR_FIELDS = [
+  {k:"exec_tf", label:"Execution TF", hint:"bar size for signals", sel:true},
+  {k:"htf_tf", label:"Higher TF", hint:"trend filter bar size", sel:true},
+  {k:"horizon", label:"Horizon (bars)", hint:"bars the model looks ahead", step:"1"},
+  {k:"length", label:"Zero Lag length", hint:"indicator smoothing", step:"1"},
+  {k:"mult", label:"Band multiplier", hint:"volatility band width", step:"0.05"},
+  {k:"entry_threshold", label:"Entry threshold", hint:"probability to act (0–1)", step:"0.01"},
+  {k:"exhaust_threshold", label:"Exhaustion threshold", hint:"trend-ending probability (0–1)", step:"0.01"},
+];
+let CFG_EDIT = null;
+function pairOwnModel(s, ov){
+  return OVR_STRUCT.some(k => ov[k] !== undefined && String(Number(ov[k])) !== String(Number(s[k])));
+}
+function pairRow(cid, s, sym){
+  const all = s.overrides || {};
+  const ov = all[sym];
+  const custom = !!ov && Object.keys(ov).length > 0;
+  const eff = {}; OVR_FIELDS.forEach(f => { eff[f.k] = custom && ov[f.k] !== undefined ? ov[f.k] : s[f.k]; });
+  const own = custom && pairOwnModel(s, ov);
+  const effText = `Exec ${tfName(eff.exec_tf)} · HTF ${tfName(eff.htf_tf)} · horizon ${eff.horizon} · length ${eff.length} · x${eff.mult} · entry ${fmt(eff.entry_threshold,2)} · exhaust ${fmt(eff.exhaust_threshold,2)}`;
+  let body;
+  if(custom){
+    body = `<div class="formgrid">` + OVR_FIELDS.map(f => f.sel
+      ? `<label class="f"><span>${f.label}</span><small class="hint">${f.hint}</small><select data-ovrsel="${esc(cid)}|${esc(sym)}|${f.k}">${PAIR_TFS.map(t => `<option value="${t}" ${Number(eff[f.k])===t?"selected":""}>${tfName(t)}</option>`).join("")}</select></label>`
+      : `<label class="f"><span>${f.label}</span><small class="hint">${f.hint}</small><input type="number" step="${f.step}" data-ovr="${esc(cid)}|${esc(sym)}|${f.k}" value="${eff[f.k]}"></label>`
+    ).join("") + `</div><div class="effline">${own
+      ? `Own settings: this pair uses its own model <b>${esc(cid)}__${esc(sym)}</b>. Run Collect (if timeframes changed) and Train.`
+      : `Threshold-only change: this pair uses the general model <b>${esc(cid)}</b>.`}</div>`;
+  } else {
+    body = `<div class="effline">Follows general: ${esc(effText)} · model <b>${esc(cid)}</b></div>`;
+  }
+  return `<div class="pairrow"><div class="pname">${esc(sym)} <span class="badge ${custom?'custom':'general'}">${custom?'custom':'general'}</span>
+    <button class="act" data-toggle-ovr="${esc(cid)}|${esc(sym)}">${custom?'Reset to general':'Customise'}</button></div><div>${body}</div></div>`;
+}
+function renderConfig(){
+  if(!CONFIG) return;
+  if(!CFG_EDIT) CFG_EDIT = JSON.parse(JSON.stringify(CONFIG));
+  const cfg = CFG_EDIT;
+  let html = "";
+  for(const [cid, s0] of Object.entries(cfg.strategies)){
+    const s = cfg.strategies[cid];
+    const pairs = (s.symbols||[]).filter(sym => cfg.symbols[sym]);
+    html += `<div class="card" style="margin-bottom:10px"><h3>${esc(s.label||cid)} <span class="tag">${esc(cid)} · ${esc((s.symbols||[]).join(", ") || "no pairs")}</span></h3>
+      <div class="subhead">Pairs in this strategy</div>
+      <div class="formgrid">
+        ${Object.keys(CONFIG.symbols).map(sym => `<label class="f"><span>${esc(sym)}</span><small class="hint">include in ${esc(cid)}?</small><select data-sym="${esc(sym)}" data-cid="${esc(cid)}" data-toggle="1"><option value="1" ${(s.symbols||[]).includes(sym)?"selected":""}>included</option><option value="0" ${(s.symbols||[]).includes(sym)?"":"selected"}>excluded</option></select></label>`).join("")}
+      </div>
+      <div class="subhead">General settings (default for every pair)</div>
+      <div class="formgrid">
+        ${numField("Entry threshold", "probability to act (0–1)", `strategies.${cid}.entry_threshold`, s.entry_threshold, "0.01")}
+        ${numField("Exhaustion threshold", "trend-ending probability (0–1)", `strategies.${cid}.exhaust_threshold`, s.exhaust_threshold, "0.01")}
+        ${numField("Horizon (bars)", "bars the model looks ahead", `strategies.${cid}.horizon`, s.horizon, "1")}
+        ${numField("Zero Lag length", "indicator smoothing", `strategies.${cid}.length`, s.length, "1")}
+        ${numField("Band multiplier", "volatility band width", `strategies.${cid}.mult`, s.mult, "0.05")}
+      </div>
+      <div class="note">Timeframes: execution ${tfName(s.exec_tf)} · higher timeframe ${tfName(s.htf_tf)}. Change timeframes only with a full collect and retrain.</div>
+      <div class="pairbox"><div class="subhead">Per-pair settings</div><div class="effline" style="margin:0 0 4px">A custom pair follows its own values. <b>Reset to general</b> makes it follow the general settings above again. Pairs marked <b>general</b> need no extra work.</div>
+        ${pairs.map(sym => pairRow(cid, s, sym)).join("") || `<div class="empty">Include a pair first.</div>`}
+      </div>
+    </div>`;
+  }
+  if(!cfg.alerts) cfg.alerts = {push_url: ""};
+  html += `<div class="card" style="margin-bottom:10px"><h3>Signal alerts <span class="tag">banner, sound, vibration, push</span></h3><p class="help">A new ML signal shows a banner, plays a beep, vibrates the phone (where supported) and can send a browser notification. The banner, sound and vibration repeat until you press <b>Dismiss</b>. Add a push URL to also get the alert on your phone while this page is closed. For example: install the free ntfy app, pick a private topic name, and enter <b>https://ntfy.sh/your-topic</b>.</p><div class="formgrid"><label class="f"><span>Repeat alert every (minutes)</span><small class="hint">0 = no repeat · banner + sound + vibration repeat until Dismiss</small><input type="number" inputmode="decimal" min="0" max="1440" step="1" data-path="alerts.repeat_minutes" value="${fmt(cfg.alerts.repeat_minutes, 0) === "–" ? 5 : cfg.alerts.repeat_minutes}"></label><label class="f"><span>Phone push URL (optional)</span><small class="hint">receives a POST with a short text message</small><input type="text" autocapitalize="off" autocomplete="off" spellcheck="false" data-path="alerts.push_url" value="${esc(cfg.alerts.push_url||"")}" placeholder="https://ntfy.sh/my-private-topic"></label></div><div class="note">The repeat applies to the page banner, sound and vibration in this browser. The push sends one line: alert type, pair, probability, threshold and price. Leave it empty to use in-app alerts only. Saved with the Save button below.</div></div>`;
+  html += `<div class="card" style="margin-bottom:10px"><h3>Symbol costs <span class="tag">price units per side</span></h3><p class="help">Fee charged on entry and on exit. Used in Backtest, PnL and the live observer outcomes.</p><div class="formgrid">` +
+    Object.entries(CONFIG.symbols).map(([sym, sc]) => numField(sym+" · "+sc.label, "cost per side", `symbols.${sym}.cost`, sc.cost, "any")).join("") + `</div></div>`;
+  html += `<div class="card" style="margin-bottom:10px"><details class="adv"><summary>Advanced: model training settings</summary><p class="help" style="margin-top:6px">Defaults work well for most cases. Changes apply to the next Train and Backtest.</p><div class="formgrid">` +
+    numField("Trees / iterations", "number of boosted trees", "model.n_estimators", CONFIG.model.n_estimators, "1") +
+    numField("Learning rate", "step size per tree", "model.learning_rate", CONFIG.model.learning_rate, "0.005") +
+    numField("Leaves", "max leaves per tree", "model.num_leaves", CONFIG.model.num_leaves, "1") +
+    numField("Min samples per leaf", "smaller leaves overfit", "model.min_child_samples", CONFIG.model.min_child_samples, "1") +
+    numField("Subsample", "share of rows per tree", "model.subsample", CONFIG.model.subsample, "0.05") +
+    numField("Feature fraction", "share of features per split", "model.colsample", CONFIG.model.colsample, "0.05") +
+    numField("L2 penalty", "shrinks leaf values", "model.reg_lambda", CONFIG.model.reg_lambda, "0.1") +
+    numField("Train fraction", "share of history to fit", "model.train_frac", CONFIG.model.train_frac, "0.05") +
+    numField("Validation fraction", "share to stop early", "model.val_frac", CONFIG.model.val_frac, "0.05") +
+    `</div><div class="note">Thresholds and costs apply to the next train/backtest and to the running observer. Retrain after changing the horizon, length, multiplier or timeframes.</div></details></div>`;
+  html += `<div class="btns" style="align-items:center"><button class="act primary" id="btn-save">Save configuration</button><span class="muted small">Edits stay on screen until you reload. Press Save to apply them.</span></div>`;
+  $("#cfg-body").innerHTML = html;
+  $$("#cfg-body input[data-path]").forEach(inp => inp.addEventListener("input", () => {
+    const parts = inp.dataset.path.split(".");
+    if(parts.length === 2){
+      cfg[parts[0]] = cfg[parts[0]] || {};
+      if(parts[0]==="alerts" && parts[1]==="repeat_minutes"){ const n = parseFloat(inp.value); if(!Number.isNaN(n)) cfg[parts[0]][parts[1]] = n; return; }
+      cfg[parts[0]][parts[1]] = inp.value.trim(); return;
+    }
+    const [a,b,c] = parts;
+    const v = parseFloat(inp.value); if(Number.isNaN(v)) return;
+    cfg[a][b][c] = v;
+  }));
+  $$("#cfg-body select[data-toggle]").forEach(sel => sel.addEventListener("change", () => {
+    const st = cfg.strategies[sel.dataset.cid]; const sym = sel.dataset.sym;
+    if(sel.value==="1"){ if(!st.symbols.includes(sym)) st.symbols.push(sym); } else { st.symbols = st.symbols.filter(x=>x!==sym); }
+  }));
+  $$("#cfg-body input[data-ovr]").forEach(inp => inp.addEventListener("input", () => {
+    const [cid, sym, k] = inp.dataset.ovr.split("|");
+    const v = parseFloat(inp.value); if(Number.isNaN(v)) return;
+    const st = cfg.strategies[cid]; st.overrides = st.overrides || {}; st.overrides[sym] = st.overrides[sym] || {};
+    st.overrides[sym][k] = v;
+  }));
+  $$("#cfg-body select[data-ovrsel]").forEach(sel => sel.addEventListener("change", () => {
+    const [cid, sym, k] = sel.dataset.ovrsel.split("|");
+    cfg.strategies[cid].overrides[sym][k] = parseInt(sel.value, 10);
+    renderConfig();
+  }));
+  $$("#cfg-body button[data-toggle-ovr]").forEach(btn => btn.addEventListener("click", () => {
+    const [cid, sym] = btn.dataset.toggleOvr.split("|");
+    const st = cfg.strategies[cid]; st.overrides = st.overrides || {};
+    if(st.overrides[sym]){ delete st.overrides[sym]; }
+    else {
+      // start the pair from the current general values; the user then edits them
+      const ov = {};
+      OVR_FIELDS.forEach(f => { ov[f.k] = Number(st[f.k]); });
+      st.overrides[sym] = ov;
+    }
+    renderConfig();
+  }));
+  $("#btn-save").addEventListener("click", async () => {
+    try{
+      CONFIG = await api("/api/config", {method:"PUT", headers:{"Content-Type":"application/json"}, body: JSON.stringify(cfg)});
+      CFG_EDIT = null;
+      toast("Configuration saved");
+      renderConfig();
+      refresh();
+    }catch(e){ toast("Save failed: "+e.message); }
+  });
+}
+
+/* ---------------- alerts ---------------- */
+const ALERT_NAMES = {early_up:"EARLY UP", early_down:"EARLY DOWN", exhaust_long:"EXHAUST LONG", exhaust_short:"EXHAUST SHORT", test:"TEST"};
+let ALERTS = [], LAST_ALERT_ID = null, AC = null, ALERT_FIRST = true;
+let ALERT_REPEAT_S = 300, ALERT_REPEAT_TIMER = null, ALERT_REPEAT_DUE = 0, ACTIVE_ALERT = null, ALERT_GEN = 0, ACTIVE_NOTIF = null, DISMISSED_ALERT_ID = 0;
+try {
+  LAST_ALERT_ID = localStorage.getItem("zl_last_alert_id");
+  DISMISSED_ALERT_ID = Number(localStorage.getItem("zl_dismissed_alert_id") || 0) || 0;
+} catch(e) {}
+const alertName = k => ALERT_NAMES[k] || String(k||"").toUpperCase();
+function ensureAudio(){
+  try{
+    if(!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if(AC && AC.state === "suspended") AC.resume().catch(()=>{});
+  }catch(e){ AC = null; }
+  return AC;
+}
+function beep(){
+  const ac = ensureAudio(); if(!ac) return;
+  try{
+    const t0 = ac.currentTime;
+    [880, 1320].forEach((f, i) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      const t = t0 + i*0.18;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.18);
+    });
+  }catch(e){}
+}
+const VIBRATE_PATTERN = [250, 120, 250];
+function vibrate(pattern){
+  try{ if(navigator.vibrate) return navigator.vibrate(pattern); }catch(e){}
+  return false;
+}
+function stopVibrate(){ try{ if(navigator.vibrate) navigator.vibrate(0); }catch(e){} }
+function closeAlertNotification(){
+  try { if(ACTIVE_NOTIF && ACTIVE_NOTIF.close) ACTIVE_NOTIF.close(); } catch(e) {}
+  ACTIVE_NOTIF = null;
+}
+function notifyAlert(a){
+  try{
+    if("Notification" in window && Notification.permission === "granted"){
+      ACTIVE_NOTIF = new Notification("Zero Lag ML: " + alertName(a.kind), {body: `${a.config_id}/${a.symbol} · p=${fmt(a.prob,3)} · price ${a.price ?? "–"}`, tag: "zl-alert-" + (a.id ?? "x"), renotify: true, requireInteraction: true});
+    }
+  }catch(e){}
+}
+function alertIsDismissed(a){
+  return !!(a && a.id != null && Number(a.id) <= DISMISSED_ALERT_ID);
+}
+function repeatText(){
+  if(!ACTIVE_ALERT) return "Press Dismiss to hide.";
+  if(ALERT_REPEAT_S <= 0) return "Repeat is off. Press Dismiss to hide.";
+  const lbl = ALERT_REPEAT_S >= 60 ? `${Math.round(ALERT_REPEAT_S/60*10)/10} min` : `${Math.round(ALERT_REPEAT_S)} s`;
+  return `Repeats every ${lbl} until Dismiss.`;
+}
+function renderAlertBar(a){
+  const bar = $("#alertbar");
+  $("#alertbar-text").innerHTML = `ML ALERT · ${esc(alertName(a.kind))} · ${esc(a.config_id)}/${esc(a.symbol)}<small>p ${fmt(a.prob,3)} · threshold ${fmt(a.threshold,2)} · price ${a.price ?? "–"} · ${dt(a.epoch || a.time)} · ${esc(repeatText())}</small>`;
+  bar.style.display = "flex";
+}
+function clearRepeat(){ if(ALERT_REPEAT_TIMER){ clearInterval(ALERT_REPEAT_TIMER); ALERT_REPEAT_TIMER = null; } ALERT_REPEAT_DUE = 0; }
+function markDismissed(a){
+  if(!a || a.id == null) return;
+  const id = Number(a.id) || 0;
+  if(id <= DISMISSED_ALERT_ID) return;
+  DISMISSED_ALERT_ID = id;
+  try { localStorage.setItem("zl_dismissed_alert_id", String(id)); } catch(e) {}
+}
+function stopAlert(mark){
+  ALERT_GEN += 1;   // stops any repeat callback that is already queued
+  clearRepeat(); stopVibrate(); closeAlertNotification();
+  if(mark !== false) markDismissed(ACTIVE_ALERT);
+  ACTIVE_ALERT = null;
+  const bar = $("#alertbar");
+  bar.classList.remove("pulse");
+  bar.style.display = "none";
+  try { localStorage.removeItem("zl_active_alert"); } catch(e) {}
+}
+function scheduleRepeat(){
+  clearRepeat();
+  if(!ACTIVE_ALERT || ALERT_REPEAT_S <= 0) return;
+  const gen = ALERT_GEN, alertId = ACTIVE_ALERT.id;
+  ALERT_REPEAT_DUE = Date.now() + ALERT_REPEAT_S*1000;
+  ALERT_REPEAT_TIMER = setInterval(() => {
+    if(gen !== ALERT_GEN || !ACTIVE_ALERT) return;              // alert was dismissed or replaced
+    if(alertId != null && Number(ACTIVE_ALERT.id) !== Number(alertId)) return;
+    if(alertIsDismissed(ACTIVE_ALERT)){ stopAlert(false); return; }
+    if(Date.now() < ALERT_REPEAT_DUE) return;
+    ALERT_REPEAT_DUE = Date.now() + ALERT_REPEAT_S*1000;
+    const bar = $("#alertbar");
+    bar.style.display = "flex";
+    bar.classList.remove("pulse"); void bar.offsetWidth; bar.classList.add("pulse");
+    beep(); vibrate(VIBRATE_PATTERN); notifyAlert(ACTIVE_ALERT);
+  }, 1000);
+}
+function startAlert(a, withFx){
+  if(alertIsDismissed(a)) return;   // a dismissed alert never comes back
+  ALERT_GEN += 1;
+  ACTIVE_ALERT = a;
+  renderAlertBar(a);
+  if(withFx){ beep(); vibrate(VIBRATE_PATTERN); notifyAlert(a); toast("New ML alert: " + alertName(a.kind) + " " + a.config_id + "/" + a.symbol); }
+  scheduleRepeat();
+}
+function showAlert(a, withFx){
+  if(alertIsDismissed(a)) return;
+  if(withFx){ startAlert(a, true); return; }
+  if(ACTIVE_ALERT) return;
+  renderAlertBar(a);
+}
+function renderAlertList(){
+  const rows = ALERTS || [];
+  $("#t-alerts").innerHTML = rows.length
+    ? `<thead><tr><th>Time</th><th>Alert</th><th>Pair</th><th>Prob</th><th>Threshold</th><th>Price</th></tr></thead><tbody>` +
+      rows.map(a => `<tr><td>${dt(a.time)}</td><td><span class="badge sig">${esc(alertName(a.kind))}</span></td><td>${esc(a.config_id)} / ${esc(a.symbol)}</td><td>${fmt(a.prob,3)}</td><td>${fmt(a.threshold,2)}</td><td>${a.price ?? "–"}</td></tr>`).join("") + "</tbody>"
+    : `<tbody><tr><td class="empty">No alerts yet. Signals appear here while the observer runs.</td></tr></tbody>`;
+}
+async function pollAlerts(){
+  try{
+    const j = await api("/api/alerts?limit=30");
+    const list = j.alerts || [];
+    if(typeof j.repeat_seconds === "number"){
+      const s = Math.max(0, j.repeat_seconds);
+      if(s !== ALERT_REPEAT_S){
+        ALERT_REPEAT_S = s;
+        if(ACTIVE_ALERT){ renderAlertBar(ACTIVE_ALERT); scheduleRepeat(); }
+      }
+    }
+    const prev = LAST_ALERT_ID;
+    const maxId = list.reduce((m, a) => Math.max(m, a.id || 0), 0);
+    if(ALERT_FIRST || prev === null){
+      // First load: remember the newest alert and show no banner. Old alerts must not pop up again.
+      LAST_ALERT_ID = String(maxId);
+      try { localStorage.setItem("zl_last_alert_id", LAST_ALERT_ID); } catch(e) {}
+      ALERT_FIRST = false;
+    } else {
+      const fresh = list.filter(a => (a.id || 0) > Number(prev) && !alertIsDismissed(a));
+      if(fresh.length){
+        LAST_ALERT_ID = String(maxId);
+        try { localStorage.setItem("zl_last_alert_id", LAST_ALERT_ID); } catch(e) {}
+        showAlert(fresh[0], true);
+      }
+    }
+    ALERTS = list;
+    renderAlertList();
+  }catch(e){}
+}
+$("#alertbar-close").addEventListener("click", () => stopAlert());
+// Dismissing an alert in one tab hides it in all tabs of this browser.
+window.addEventListener("storage", e => {
+  if(e.key === "zl_dismissed_alert_id"){
+    const id = Number(e.newValue || 0) || 0;
+    if(id > DISMISSED_ALERT_ID) DISMISSED_ALERT_ID = id;
+    if(alertIsDismissed(ACTIVE_ALERT)) stopAlert(false);
+  }
+});
+$("#btn-enable-alerts").addEventListener("click", async () => {
+  ensureAudio(); beep(); vibrate(150);
+  let msg = "Sound is on.";
+  try{
+    if("Notification" in window){
+      const p = await Notification.requestPermission();
+      msg = p === "granted" ? "Sound and browser notifications are on." : "Sound is on. Browser notifications were not allowed.";
+    }
+  }catch(e){}
+  $("#alert-tag").textContent = "enabled";
+  $("#btn-enable-alerts").textContent = "Alerts enabled";
+  try { localStorage.setItem("zl_alert_enabled", "1"); } catch(e) {}
+  toast(msg);
+});
+$("#btn-test-alert").addEventListener("click", async () => {
+  try{
+    const r = await api("/api/alerts/test", {method:"POST"});
+    await pollAlerts();
+    if(r.push_url_set && r.pushed) toast("Test alert saved and pushed to your phone.");
+    else if(r.push_url_set && r.error) toast("Test alert saved. Push failed: " + r.error);
+    else toast("Test alert saved. Add a push URL on Config to send it to your phone.");
+  }catch(e){ toast(e.message); }
+});
+
+try { if(localStorage.getItem("zl_alert_enabled") === "1"){ $("#alert-tag").textContent = "enabled"; $("#btn-enable-alerts").textContent = "Alerts enabled"; } } catch(e){}
+setInterval(pollAlerts, 4000);
+// Any touch on the page resumes the audio context (phones suspend it after a reload).
+document.addEventListener("pointerdown", () => { try { if(localStorage.getItem("zl_alert_enabled") === "1") ensureAudio(); } catch(e){} }, true);
+// Phone browsers pause timers in the background. When the page is visible again, repeat at once if due.
+document.addEventListener("visibilitychange", () => {
+  if(document.visibilityState === "visible" && ACTIVE_ALERT && ALERT_REPEAT_S > 0 && Date.now() >= ALERT_REPEAT_DUE){
+    ALERT_REPEAT_DUE = Date.now() + ALERT_REPEAT_S*1000;
+    beep(); vibrate(VIBRATE_PATTERN); notifyAlert(ACTIVE_ALERT);
+  }
+});
+// A page reload starts clean: old alerts do not come back. New alerts still fire.
+
+/* ---------------- boot ---------------- */
+refresh();
+pollAlerts();
+refreshTimer = setInterval(() => { if(TAB==="monitor") refresh(); }, 15000);
+let lastWinW = window.innerWidth;
+window.addEventListener("resize", () => {
+  if(Math.abs(window.innerWidth - lastWinW) < 8) return;  // ignore phone URL-bar and keyboard height changes
+  lastWinW = window.innerWidth;
+  clearTimeout(window._rzT);
+  window._rzT = setTimeout(() => { if(TAB==="evaluate" && EVAL) renderEvaluation(); }, 180);
+});
+</script>
+</body>
+</html>
