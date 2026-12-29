@@ -1,0 +1,12 @@
+services:
+  zlengine:
+    build: .
+    image: zlengine:latest
+    container_name: zlengine
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - ZLENGINE_DATA_DIR=/app/data
