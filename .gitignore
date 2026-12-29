@@ -1,0 +1,9 @@
+.venv/
+data/
+__pycache__/
+*.pyc
+*.joblib
+*.db
+*.db-wal
+*.db-shm
+dist/
