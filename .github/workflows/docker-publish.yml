@@ -6,30 +6,14 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   packages: write
-
-concurrency:
-  group: zlengine-image-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Import source from the source bundle (first run only)
-        if: ${{ !hashFiles('zlengine/__init__.py') }}
-        run: |
-          curl -fsSL --retry 3 -o /tmp/zlengine-src.tgz \
-            "https://tmpfiles.org/dl/1798555874.7b6ef4b207f35880/wmAsEhNMmvm0/zlengine-src.tgz"
-          tar xzf /tmp/zlengine-src.tgz --exclude='.github' --exclude='.github/*' --exclude='dist'
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "Import zlengine source"
-          git push
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
