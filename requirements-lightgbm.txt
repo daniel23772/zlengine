@@ -1,0 +1,4 @@
+# Optional. x86_64 and macOS only: LightGBM has no ARM64 wheel.
+# Without it the engine uses scikit-learn HistGradientBoosting (same features, same reports).
+-r requirements.txt
+lightgbm>=4.3
