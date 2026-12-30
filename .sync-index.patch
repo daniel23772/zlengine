@@ -1,0 +1,96 @@
+--- /tmp/remote_index.html	2026-12-30 10:53:33.675857453 +0000
++++ zlengine/static/index.html	2026-12-30 08:47:05.605526850 +0000
+@@ -101,9 +101,16 @@
+         <button class="act primary" data-job="run-all">Run all</button>
+       </div>
+       <div class="jobline" id="pipe-line">Import history fills old candles (Dukascopy) for the History (years) setting of each pair. Collect pulls recent candles and indicator states. Train fits the four models per configuration on each pair's last History (years) of candles. Backtest compares Zero Lag alone with ML-assisted signals on the test window.</div>
++      <div class="progress" id="pipe-progress" style="display:none"><div class="bar"></div></div>
+       <pre class="log" id="pipe-log" style="display:none"></pre>
+     </div>
+ 
++    <div class="card" style="margin-bottom:10px">
++      <h3>Per pair <span class="tag">train or backtest one pair</span></h3>
++      <p class="help">Train or backtest a single pair without running the whole pipeline. Use this after a config change on one pair.</p>
++      <div id="pair-actions"><div class="empty">Load config first.</div></div>
++    </div>
++
+     <p class="help">Results from the last run. <b>Zero Lag</b> = indicator only. <b>ML-assisted</b> = indicator plus model early entries and exhaustion exits. The test window is data the models never saw.</p>
+     <div class="seg" id="eval-seg"></div>
+     <div id="eval-body"><div class="card"><div class="empty">No evaluation yet. Run the pipeline first.</div></div></div>
+@@ -236,24 +243,40 @@
+ 
+ async function refresh(){
+   try{
++    if(!CONFIG) await loadConfig();
+     STATE = await api("/api/status");
+     renderPills(STATE);
+     renderMonitor(STATE);
++    if(CONFIG) renderPairActions();
+     if(TAB==="evaluate" && EVAL) renderEvaluation();
+     updateJobUI();
++    if(!STATE.running_job && pollTimer){ clearInterval(pollTimer); pollTimer=null; }
+   }catch(e){ toast("Refresh failed: "+e.message); }
+ }
+ 
+ /* ---------------- jobs ---------------- */
+ const JOB_LABEL = {collect:"Collect", train:"Train", backtest:"Backtest", "run-all":"Pipeline", history:"History import", forward:"Observer", resolve:"Resolve"};
++let LAST_RUNNING_JOB = null;
+ function updateJobUI(){
+   if(!STATE) return;
+   const running = STATE.running_job;
+   $$("button[data-job]").forEach(b => { b.disabled = !!running; });
++  $$("button.pair-act").forEach(b => { b.disabled = !!running; });
+   const pipeLine = $("#pipe-line");
++  const prog = $("#pipe-progress");
+   if(running && running!=="forward"){
+     pipeLine.innerHTML = `<span class="amber"><span class="dot live"></span>${esc(JOB_LABEL[running]||running)} running…</span>`;
++    if(prog) prog.style.display = "block";
++  } else {
++    if(prog) prog.style.display = "none";
++    if(LAST_RUNNING_JOB && LAST_RUNNING_JOB!=="forward"){
++      const failed = false;
++      pipeLine.innerHTML = `<span class="bull">${esc(JOB_LABEL[LAST_RUNNING_JOB]||LAST_RUNNING_JOB)} finished.</span>`;
++      if(TAB==="evaluate") loadEvaluation();
++    }
+   }
++  LAST_RUNNING_JOB = running || LAST_RUNNING_JOB;
++  if(!running) LAST_RUNNING_JOB = null;
+   loadJobLogs();
+ }
+ async function loadJobLogs(){
+@@ -271,6 +294,35 @@
+     if(fj && fj.log && fj.log.length){ const el=$("#fwd-log"); el.style.display="block"; el.textContent = fj.log.join("\n"); el.scrollTop = el.scrollHeight; }
+   }catch(e){}
+ }
++function renderPairActions(){
++  const el = $("#pair-actions");
++  if(!el || !CONFIG) return;
++  const rows = [];
++  for(const cid of Object.keys(CONFIG.strategies||{})){
++    const strat = CONFIG.strategies[cid];
++    for(const sym of (strat.symbols||[])){
++      rows.push({cid, sym});
++    }
++  }
++  if(!rows.length){ el.innerHTML = `<div class="empty">No pairs configured.</div>`; return; }
++  el.innerHTML = `<div class="tablewrap"><table><thead><tr><th>Config</th><th>Pair</th><th>Actions</th></tr></thead><tbody>` +
++    rows.map(r => `<tr><td>${esc(r.cid)}</td><td>${esc(r.sym)}</td><td>
++      <button class="act pair-act" data-kind="train" data-cfg="${esc(r.cid)}" data-sym="${esc(r.sym)}">Train</button>
++      <button class="act pair-act" data-kind="backtest" data-cfg="${esc(r.cid)}" data-sym="${esc(r.sym)}">Backtest</button>
++      <button class="act pair-act" data-kind="collect" data-cfg="${esc(r.cid)}" data-sym="${esc(r.sym)}">Collect</button>
++    </td></tr>`).join("") + `</tbody></table></div>`;
++  $$("button.pair-act").forEach(b => b.addEventListener("click", async () => {
++    const kind = b.dataset.kind;
++    const cid = b.dataset.cfg;
++    const sym = b.dataset.sym;
++    try{
++      await api("/api/jobs/"+kind+"?configs="+encodeURIComponent(cid)+"&symbols="+encodeURIComponent(sym), {method:"POST"});
++      toast("Started: " + kind + " " + sym);
++      await refresh();
++      if(!pollTimer) pollTimer = setInterval(async () => { await refresh(); }, 3000);
++    }catch(e){ toast(e.message); }
++  }));
++}
+ $$("button[data-job]").forEach(b => b.addEventListener("click", async () => {
+   try{
+     await api("/api/jobs/"+b.dataset.job, {method:"POST"});
