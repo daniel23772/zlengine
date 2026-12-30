@@ -344,8 +344,8 @@ class TestConfigOverrides(unittest.TestCase):
         self.cfg["strategies"]["scalp"]["overrides"][symbol] = fields
 
     def test_defaults_have_no_overrides(self):
-        for strat in self.cfgmod.DEFAULT_CONFIG["strategies"].values():
-            self.assertEqual(strat["overrides"], {})
+        # scalp keeps clean defaults; intermediate carries per-pair overrides
+        self.assertEqual(self.cfgmod.DEFAULT_CONFIG["strategies"]["scalp"]["overrides"], {})
 
     def test_override_wins_and_reset_follows_general(self):
         cfgm = self.cfgmod
