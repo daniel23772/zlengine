@@ -61,23 +61,24 @@ def _set_job(name: str, **kw) -> None:
         job.update(kw)
 
 
-def _job_worker(name: str, duration: int | None = None, configs: list[str] | None = None) -> None:
+def _job_worker(name: str, duration: int | None = None, configs: list[str] | None = None,
+                symbols: list[str] | None = None) -> None:
     conn = None
     try:
         conn = storage.open_db()
         cfg = cfgmod.load_config(conn)
         log = _log_to(name)
         if name == "collect":
-            pipeline.collect(conn, cfg, log=log)
+            pipeline.collect(conn, cfg, log=log, only=configs, symbols=symbols)
         elif name == "train":
-            pipeline.train_all(conn, cfg, log=log)
+            pipeline.train_all(conn, cfg, log=log, only=configs, symbols=symbols)
         elif name == "backtest":
-            pipeline.backtest_all(conn, cfg, log=log)
+            pipeline.backtest_all(conn, cfg, log=log, only=configs, symbols=symbols)
         elif name == "run-all":
-            pipeline.run_all(conn, cfg, log=log)
+            pipeline.run_all(conn, cfg, log=log, only=configs, symbols=symbols)
         elif name == "history":
             from . import history as histmod
-            histmod.import_history(conn, cfg, log=log)
+            histmod.import_history(conn, cfg, log=log, only=configs, symbols=symbols)
         elif name == "forward":
             runner = ForwardRunner(cfg, duration=duration, config_ids=configs, log=log)
             _FWD["runner"] = runner
@@ -112,14 +113,15 @@ def _running_job() -> str | None:
     return None
 
 
-def start_job(name: str, duration: int | None = None, configs: list[str] | None = None) -> dict:
+def start_job(name: str, duration: int | None = None, configs: list[str] | None = None,
+              symbols: list[str] | None = None) -> dict:
     if name not in ("collect", "train", "backtest", "run-all", "history", "forward", "resolve"):
         raise HTTPException(status_code=404, detail=f"unknown job {name}")
     current = _running_job()
     if current:
         raise HTTPException(status_code=409, detail=f"job '{current}' is already running")
     _set_job(name, status="running", started_at=int(time.time()), finished_at=None, error=None, log=[])
-    t = threading.Thread(target=_job_worker, args=(name, duration, configs), daemon=True)
+    t = threading.Thread(target=_job_worker, args=(name, duration, configs, symbols), daemon=True)
     if name == "forward":
         _FWD["thread"] = t
     t.start()
@@ -390,9 +392,11 @@ def api_jobs():
 
 @app.post("/api/jobs/{name}")
 def api_start_job(name: str, duration: int | None = Query(default=None, ge=1, le=60 * 60 * 24),
-                  configs: str | None = Query(default=None)):
+                  configs: str | None = Query(default=None),
+                  symbols: str | None = Query(default=None)):
     cids = [c.strip() for c in configs.split(",") if c.strip()] if configs else None
-    return _json(start_job(name, duration=duration, configs=cids))
+    syms = [s.strip() for s in symbols.split(",") if s.strip()] if symbols else None
+    return _json(start_job(name, duration=duration, configs=cids, symbols=syms))
 
 
 @app.post("/api/forward/stop")
@@ -532,8 +536,8 @@ def api_chart(config_id: str, symbol: str, limit: int = Query(default=240, ge=30
             raise HTTPException(status_code=404, detail=f"no model for {aid}: run train first")
         artifact = mdl.load_artifact(run["path"])
         strat = cfgmod.effective_strategy(cfg, config_id, symbol)
-        ex = storage.load_candles(conn, symbol, int(strat["exec_tf"]))
-        htf = storage.load_candles(conn, symbol, int(strat["htf_tf"]))
+        ex = storage.load_candles(conn, symbol, int(strat["exec_tf"]), limit=1000)
+        htf = storage.load_candles(conn, symbol, int(strat["htf_tf"]), limit=1000)
         if len(ex) < 320 or len(htf) < 280:
             raise HTTPException(status_code=404, detail="not enough candles")
         feat = build_frame(ex, htf, strat, symbol)
