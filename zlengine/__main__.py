@@ -30,11 +30,13 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("collect", "train", "backtest", "run-all"):
         sp = sub.add_parser(name)
         sp.add_argument("--configs", default=None, help="comma list, e.g. scalp,intermediate")
+        sp.add_argument("--symbols", default=None, help="comma list, e.g. XAUUSD,USDCAD")
     f = sub.add_parser("forward", help="live observer (records predictions, sends no orders)")
     f.add_argument("--duration", type=int, default=0, help="seconds; 0 = until stopped")
     f.add_argument("--configs", default=None)
     ih = sub.add_parser("import-history", help="download older candles from Dukascopy for the per-pair history years")
     ih.add_argument("--configs", default=None, help="comma list, e.g. scalp,intermediate")
+    ih.add_argument("--symbols", default=None, help="comma list, e.g. XAUUSD,USDCAD")
     sub.add_parser("resolve", help="resolve pending predictions from stored candles")
     sv = sub.add_parser("serve", help="web app for monitoring, configuration and evaluation")
     sv.add_argument("--host", default="0.0.0.0")
@@ -59,17 +61,19 @@ def main(argv: list[str] | None = None) -> int:
     conn = storage.open_db()
     cfg = cfgmod.load_config(conn)
     try:
+        def _syms(s):
+            return [x.strip() for x in s.split(",") if x.strip()] if s else None
         if args.cmd == "collect":
-            pipeline.collect(conn, cfg, only=_cids(args.configs))
+            pipeline.collect(conn, cfg, only=_cids(args.configs), symbols=_syms(args.symbols))
         elif args.cmd == "train":
-            pipeline.train_all(conn, cfg, only=_cids(args.configs))
+            pipeline.train_all(conn, cfg, only=_cids(args.configs), symbols=_syms(args.symbols))
         elif args.cmd == "backtest":
-            pipeline.backtest_all(conn, cfg, only=_cids(args.configs))
+            pipeline.backtest_all(conn, cfg, only=_cids(args.configs), symbols=_syms(args.symbols))
         elif args.cmd == "run-all":
-            pipeline.run_all(conn, cfg, only=_cids(args.configs))
+            pipeline.run_all(conn, cfg, only=_cids(args.configs), symbols=_syms(args.symbols))
         elif args.cmd == "import-history":
             from . import history as histmod
-            histmod.import_history(conn, cfg, only=_cids(args.configs))
+            histmod.import_history(conn, cfg, only=_cids(args.configs), symbols=_syms(args.symbols))
         elif args.cmd == "forward":
             from .forward import run_forward
             run_forward(cfg, duration=args.duration or None, config_ids=_cids(args.configs))
