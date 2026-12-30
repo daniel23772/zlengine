@@ -407,7 +407,8 @@ function renderEvaluation(){
   const conf = EVAL[EVAL_CID];
   if(!conf){ body.innerHTML = `<div class="card"><div class="empty">No evaluation for this configuration.</div></div>`; return; }
   const model = conf.model;
-  const symOrder = ["XAUUSD","BTCUSD","EURUSD"];
+  const symOrder = ["XAUUSD","BTCUSD","EURUSD","USDCAD"];
+
   const syms = Object.keys(conf.symbols||{}).sort((a,b) => { const ia=symOrder.indexOf(a), ib=symOrder.indexOf(b); return (ia<0?99:ia)-(ib<0?99:ib); });
   if(!model && !syms.length){ body.innerHTML = `<div class="card"><div class="empty">No model or backtest for ${esc(EVAL_CID)} yet. Run the pipeline.</div></div>`; return; }
   let html = "";

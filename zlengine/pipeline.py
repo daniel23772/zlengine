@@ -60,19 +60,21 @@ async def _collect_async(conn, cfg: dict, log=print, only: list[str] | None = No
                     n_new = storage.upsert_candles(conn, symbol, tf, candles, source="deriv")
                     filled = 0
                     if use_bq and sym_cfg.get("biquote"):
-                        existing = set(storage.load_candles(conn, symbol, tf)["epoch"].tolist())
+                        # Only the recent tail matters for the biquote gap fill; loading
+                        # the whole (possibly imported) history here can exhaust memory.
+                        recent = set(storage.load_candles(conn, symbol, tf, limit=2000)["epoch"].tolist())
                         bq = fetch_biquote_candles(sym_cfg["biquote"], tf, now=now)
-                        add = [r for r in bq if r["epoch"] not in existing]
+                        add = [r for r in bq if r["epoch"] not in recent]
                         if add:
                             filled = storage.upsert_candles(conn, symbol, tf, add, source="biquote",
                                                             overwrite=False)
-                    df = storage.load_candles(conn, symbol, tf)
+                    total_bars, first_epoch, last_epoch = storage.candle_summary(conn, symbol, tf)
                     entry = {
                         "symbol": symbol, "granularity": tf, "tf": cfgmod.tf_name(tf),
                         "deriv_candles": int(n_new), "pages": int(pages),
-                        "biquote_filled": int(filled), "total_bars": int(len(df)),
-                        "first_epoch": int(df["epoch"].iloc[0]) if len(df) else None,
-                        "last_epoch": int(df["epoch"].iloc[-1]) if len(df) else None,
+                        "biquote_filled": int(filled), "total_bars": int(total_bars),
+                        "first_epoch": first_epoch,
+                        "last_epoch": last_epoch,
                         "error": err,
                     }
                     done[key] = entry
@@ -80,14 +82,14 @@ async def _collect_async(conn, cfg: dict, log=print, only: list[str] | None = No
                     if err:
                         log(f"[collect] {symbol:7s} {entry['tf']:>3s} Deriv error: {err}")
                     log(f"[collect] {symbol:7s} {entry['tf']:>3s} deriv={n_new:5d} bars ({pages} pages) "
-                        f"biquote_fill={filled:4d} total={len(df)}")
+                        f"biquote_fill={filled:4d} total={total_bars}")
         for symbol, tf, length, mult in sorted(needs_indicator):
-            df = storage.load_candles(conn, symbol, tf)
+            # Only the recent tail is needed for the indicator cache; loading the
+            # whole imported history here can exhaust memory on a phone.
+            df = storage.load_candles(conn, symbol, tf, limit=20000)
             if len(df) == 0:
                 continue
-            # Long imported history can hold millions of bars; the indicator cache
-            # keeps only the recent tail to stay small and quick on a phone.
-            ind = storage.save_indicator(conn, symbol, tf, df.tail(20000), length=length, mult=mult)
+            ind = storage.save_indicator(conn, symbol, tf, df, length=length, mult=mult)
             flips = int(ind["bull_flip"].sum() + ind["bear_flip"].sum())
             log(f"[collect] indicator states saved: {symbol} {cfgmod.tf_name(tf)} "
                 f"L={length} x{mult} ({len(ind)} bars, {flips} major flips)")
@@ -111,20 +113,35 @@ def build_frame_for(conn, cfg: dict, config_id: str, symbol: str, eff: dict | No
         return None
     eff = eff or cfgmod.effective_strategy(cfg, config_id, symbol)
     exec_tf, htf_tf = int(eff["exec_tf"]), int(eff["htf_tf"])
-    ex_all = storage.load_candles(conn, symbol, exec_tf)
-    htf_all = storage.load_candles(conn, symbol, htf_tf)
+    years = float(eff.get("history_years", 0) or 0)
+    cutoff = None
+    warm = 8 * int(eff.get("length", 70)) + 60
+    if years > 0:
+        last_ex = storage.latest_candle_epoch(conn, symbol, exec_tf)
+        last_htf = storage.latest_candle_epoch(conn, symbol, htf_tf)
+        if last_ex is None or last_htf is None:
+            ex_all = storage.load_candles(conn, symbol, exec_tf)
+            htf_all = storage.load_candles(conn, symbol, htf_tf)
+        else:
+            cutoff = int(last_ex - years * cfgmod.SECONDS_PER_YEAR)
+            ex_all = storage.load_candles(conn, symbol, exec_tf,
+                                          start_epoch=cutoff - warm * exec_tf)
+            htf_cutoff = int(last_htf - years * cfgmod.SECONDS_PER_YEAR)
+            htf_all = storage.load_candles(conn, symbol, htf_tf,
+                                           start_epoch=htf_cutoff - warm * htf_tf)
+    else:
+        ex_all = storage.load_candles(conn, symbol, exec_tf)
+        htf_all = storage.load_candles(conn, symbol, htf_tf)
     if len(ex_all) < MIN_EXEC_BARS or len(htf_all) < MIN_HTF_BARS:
         log(f"[{config_id}] {symbol}: skipped, not enough candles "
             f"(exec={len(ex_all)}/{MIN_EXEC_BARS}, htf={len(htf_all)}/{MIN_HTF_BARS})")
         return None
     # Per-pair training window: the last `history_years` of the pair's candles.
     # A warm-up slice before the window keeps the indicators exact at its start.
-    years = float(eff.get("history_years", 0) or 0)
     ex, htf = ex_all, htf_all
-    cutoff = None
     if years > 0:
-        cutoff = int(ex_all["epoch"].iloc[-1] - years * cfgmod.SECONDS_PER_YEAR)
-        warm = 8 * int(eff.get("length", 70)) + 60
+        if cutoff is None:
+            cutoff = int(ex_all["epoch"].iloc[-1] - years * cfgmod.SECONDS_PER_YEAR)
         ex = ex_all[ex_all["epoch"] >= cutoff - warm * exec_tf].reset_index(drop=True)
         htf = htf_all[htf_all["epoch"] >= cutoff - warm * htf_tf].reset_index(drop=True)
         if len(ex) < MIN_EXEC_BARS or len(htf) < MIN_HTF_BARS:

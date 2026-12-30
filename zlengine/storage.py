@@ -243,6 +243,18 @@ def candle_counts(conn) -> list[dict]:
              "last_epoch": r[4]} for r in rows]
 
 
+def candle_summary(conn, symbol: str, granularity: int) -> tuple[int, int | None, int | None]:
+    """Cheap count and epoch range for one series, without loading rows."""
+    row = conn.execute(
+        "SELECT COUNT(*), MIN(epoch), MAX(epoch) FROM candles WHERE symbol=? AND granularity=?",
+        (symbol, int(granularity)),
+    ).fetchone()
+    n = int(row[0]) if row and row[0] is not None else 0
+    first = int(row[1]) if row and row[1] is not None else None
+    last = int(row[2]) if row and row[2] is not None else None
+    return n, first, last
+
+
 # --------------------------------------------------------------------------- indicator states
 
 def save_indicator(conn, symbol: str, granularity: int, exec_df: pd.DataFrame,

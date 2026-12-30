@@ -6,7 +6,7 @@ import pandas as pd
 
 from .indicators import INDICATOR_COLUMNS, align_htf, zero_lag
 
-SYMBOL_CODES = {"XAUUSD": 0, "BTCUSD": 1, "EURUSD": 2}
+SYMBOL_CODES = {"XAUUSD": 0, "BTCUSD": 1, "EURUSD": 2, "USDCAD": 3}
 
 FEATURES = [
     "trend", "htf_trend", "trend_agree",

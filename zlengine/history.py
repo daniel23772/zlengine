@@ -29,7 +29,7 @@ from . import storage
 
 SOURCE = "dukascopy"
 API_ROOT = "https://jetta.dukascopy.com/v1/candles"
-INSTRUMENTS = {"XAUUSD": "XAU-USD", "BTCUSD": "BTC-USD", "EURUSD": "EUR-USD"}
+INSTRUMENTS = {"XAUUSD": "XAU-USD", "BTCUSD": "BTC-USD", "EURUSD": "EUR-USD", "USDCAD": "USD-CAD"}
 BASE_TF = {"minute": 60, "hour": 3600, "day": 86400}
 HEADERS = {
     "User-Agent": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "

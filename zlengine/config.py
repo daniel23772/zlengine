@@ -16,13 +16,14 @@ DEFAULT_CONFIG: dict = {
         "XAUUSD": {"deriv": "frxXAUUSD", "biquote": "XAUUSD", "label": "Gold", "cost": 0.30},
         "BTCUSD": {"deriv": "cryBTCUSD", "biquote": "BTCUSD", "label": "Bitcoin", "cost": 40.0},
         "EURUSD": {"deriv": "frxEURUSD", "biquote": "EURUSD", "label": "Euro", "cost": 0.00012},
+        "USDCAD": {"deriv": "frxUSDCAD", "biquote": "USDCAD", "label": "US/Canada", "cost": 0.00015},
     },
     # Starting configurations, not fixed requirements.
     # exec_tf / htf_tf / horizon are in seconds / bars of the execution timeframe.
     "strategies": {
         "scalp": {
             "label": "Scalp",
-            "symbols": ["XAUUSD", "BTCUSD", "EURUSD"],
+            "symbols": ["XAUUSD", "BTCUSD", "EURUSD", "USDCAD"],
             "exec_tf": 60,
             "htf_tf": 900,
             "length": 70,
@@ -35,7 +36,7 @@ DEFAULT_CONFIG: dict = {
         },
         "intermediate": {
             "label": "Intermediate",
-            "symbols": ["XAUUSD", "BTCUSD", "EURUSD"],
+            "symbols": ["XAUUSD", "BTCUSD", "EURUSD", "USDCAD"],
             "exec_tf": 900,
             "htf_tf": 3600,
             "length": 70,
@@ -48,7 +49,7 @@ DEFAULT_CONFIG: dict = {
         },
         "long": {
             "label": "Long-term",
-            "symbols": ["XAUUSD", "BTCUSD", "EURUSD"],
+            "symbols": ["XAUUSD", "BTCUSD", "EURUSD", "USDCAD"],
             "exec_tf": 14400,
             "htf_tf": 86400,
             "length": 70,
