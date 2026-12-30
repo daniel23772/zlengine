@@ -78,18 +78,15 @@ class HistoryDecodeTest(unittest.TestCase):
     def test_requirements_use_pair_overrides(self):
         cfg = copy.deepcopy(cfgmod.DEFAULT_CONFIG)
         cfg["strategies"]["scalp"]["overrides"] = {"XAUUSD": {"history_years": 5}}
-        cfg["strategies"]["long"]["overrides"] = {"BTCUSD": {"exec_tf": 3600, "htf_tf": 14400, "history_years": 2}}
+        cfg["strategies"]["intermediate"]["overrides"] = {"BTCUSD": {"exec_tf": 3600, "htf_tf": 14400, "history_years": 2}}
         req = hist.requirements(cfg)
-        # scalp: XAUUSD wins over BTCUSD/EURUSD on 1m and 15m
+        # scalp: XAUUSD wins over BTCUSD on 1m and 15m
         self.assertEqual(req[("XAUUSD", 60)], 5)
         self.assertEqual(req[("XAUUSD", 900)], 5)
         self.assertEqual(req[("BTCUSD", 60)], 1)
-        # long: BTCUSD has its own timeframes and 2 years; the others keep 4H/1D with 5 years
-        # intermediate also uses BTCUSD 1H with 3 years, so 3 wins over 2
-        self.assertEqual(req[("BTCUSD", 3600)], 3)
+        # intermediate: BTCUSD has its own timeframes and 2 years
+        self.assertEqual(req[("BTCUSD", 3600)], 2)
         self.assertEqual(req[("BTCUSD", 14400)], 2)
-        self.assertEqual(req[("XAUUSD", 14400)], 5)
-        self.assertEqual(req[("XAUUSD", 86400)], 5)
         # "0" disables a pair
         cfg["strategies"]["scalp"]["overrides"]["EURUSD"] = {"history_years": 0}
         self.assertNotIn(("EURUSD", 60), hist.requirements(cfg))
@@ -115,19 +112,19 @@ class HistoryWindowTest(unittest.TestCase):
         storage.upsert_candles(conn, "XAUUSD", htf_tf, mk(n_htf, htf_start, htf_tf), source="dukascopy")
 
         cfg = copy.deepcopy(cfgmod.DEFAULT_CONFIG)
-        cfg["strategies"]["long"]["exec_tf"] = exec_tf
-        cfg["strategies"]["long"]["htf_tf"] = htf_tf
-        cfg["strategies"]["long"]["history_years"] = 0.25   # about 91 days
-        cfg["strategies"]["long"]["length"] = 20
-        one = pipeline.build_frame_for(conn, cfg, "long", "XAUUSD", log=lambda *a: None)
+        cfg["strategies"]["intermediate"]["exec_tf"] = exec_tf
+        cfg["strategies"]["intermediate"]["htf_tf"] = htf_tf
+        cfg["strategies"]["intermediate"]["history_years"] = 0.25   # about 91 days
+        cfg["strategies"]["intermediate"]["length"] = 20
+        one = pipeline.build_frame_for(conn, cfg, "intermediate", "XAUUSD", log=lambda *a: None)
         self.assertIsNotNone(one)
         cutoff = int(last - 0.25 * cfgmod.SECONDS_PER_YEAR)
         self.assertGreaterEqual(int(one["epoch"].min()), cutoff)
         self.assertEqual(int(one["epoch"].max()), int(last))
         self.assertEqual(len(one), (last - cutoff) // exec_tf + 1)
 
-        cfg["strategies"]["long"]["overrides"] = {"XAUUSD": {"history_years": 0.5}}
-        two = pipeline.build_frame_for(conn, cfg, "long", "XAUUSD", log=lambda *a: None)
+        cfg["strategies"]["intermediate"]["overrides"] = {"XAUUSD": {"history_years": 0.5}}
+        two = pipeline.build_frame_for(conn, cfg, "intermediate", "XAUUSD", log=lambda *a: None)
         self.assertGreater(len(two), len(one))
         # the warm-up slice must not change features inside the window
         common = set(one["epoch"]) & set(two["epoch"])
