@@ -1,4 +1,3 @@
-"""Configuration defaults and helpers. User edits are saved in SQLite."""
 from __future__ import annotations
 
 import copy
@@ -18,12 +17,10 @@ DEFAULT_CONFIG: dict = {
         "EURUSD": {"deriv": "frxEURUSD", "biquote": "EURUSD", "label": "Euro", "cost": 0.00012},
         "USDCAD": {"deriv": "frxUSDCAD", "biquote": "USDCAD", "label": "US/Canada", "cost": 0.00015},
     },
-    # Starting configurations, not fixed requirements.
-    # exec_tf / htf_tf / horizon are in seconds / bars of the execution timeframe.
     "strategies": {
         "scalp": {
             "label": "Scalp",
-            "symbols": ["XAUUSD", "BTCUSD", "EURUSD", "USDCAD"],
+            "symbols": ["XAUUSD", "BTCUSD"],
             "exec_tf": 60,
             "htf_tf": 900,
             "length": 70,
@@ -45,7 +42,11 @@ DEFAULT_CONFIG: dict = {
             "history_years": 3,
             "entry_threshold": 0.60,
             "exhaust_threshold": 0.65,
-            "overrides": {},
+            "overrides": {
+                "EURUSD": {"exec_tf": 3600, "htf_tf": 14400},
+                "USDCAD": {"exec_tf": 3600, "htf_tf": 14400},
+                "BTCUSD": {"exec_tf": 14400, "htf_tf": 86400},
+            },
         },
         "long": {
             "label": "Long-term",
@@ -62,7 +63,6 @@ DEFAULT_CONFIG: dict = {
         },
     },
     "collection": {
-        # Max pages of <=2000 closed candles per (symbol, timeframe) for Deriv.
         "max_pages": {"60": 4, "300": 6, "900": 12, "1800": 8, "3600": 4, "14400": 3, "86400": 3},
         "biquote_fallback": True,
     },
@@ -79,20 +79,15 @@ DEFAULT_CONFIG: dict = {
         "random_state": 42,
     },
     "forward": {
-        # Record a signal row only when a model probability passes the thresholds.
         "record_all_bars": True,
     },
     "history": {
-        # Bulk history import from Dukascopy (see history.py): parallel requests,
-        # timeout and retries per request. The import is resumable.
         "workers": 3,
         "timeout": 25,
         "retries": 4,
     },
     "alerts": {
-        # Optional POST URL for phone push (for example https://ntfy.sh/your-topic).
         "push_url": "",
-        # Repeat the in-page banner and sound until Dismiss. 0 turns the repeat off.
         "repeat_minutes": 5,
     },
 }
@@ -129,7 +124,6 @@ def _merge(base: dict, override: dict) -> dict:
 
 
 def load_config(conn=None) -> dict:
-    """Defaults merged with the settings saved from the app/CLI."""
     saved = {}
     if conn is not None:
         row = conn.execute("SELECT value FROM settings WHERE key='config'").fetchone()
@@ -154,34 +148,19 @@ def tf_name(tf: int) -> str:
     return TF_NAMES.get(int(tf), f"{int(tf)}s")
 
 
-# --------------------------------------------------------------------------- per-pair settings
-# A pair is one strategy configuration plus one symbol (for example scalp / XAUUSD).
-# General settings live on the strategy; a pair may override any of these fields.
-# Structural fields change the features or labels, so a pair that overrides one of
-# them trains and uses its own model artifact. Thresholds only change when a signal
-# fires, so a threshold-only override keeps sharing the general model.
 OVERRIDABLE_FIELDS = ("exec_tf", "htf_tf", "length", "mult", "horizon",
                       "entry_threshold", "exhaust_threshold", "history_years")
-# Structural fields change the features or labels, so a pair that overrides one of
-# them needs its own model. history_years only limits the training rows of that
-# pair, so pairs can keep sharing a model while each uses its own history window.
 STRUCTURAL_FIELDS = ("exec_tf", "htf_tf", "length", "mult", "horizon")
 SECONDS_PER_YEAR = 365.25 * 86400
 PAIR_TF_CHOICES = (60, 300, 900, 1800, 3600, 14400, 86400)
 
 
 def pair_override(strategy: dict, symbol: str) -> dict:
-    """Valid override fields for one pair (empty dict when the pair follows general)."""
     ov = (strategy.get("overrides") or {}).get(symbol) or {}
     return {k: v for k, v in ov.items() if k in OVERRIDABLE_FIELDS and v is not None}
 
 
 def effective_strategy(cfg: dict, config_id: str, symbol: str) -> dict:
-    """Settings a pair uses: general strategy settings plus its own overrides.
-
-    An override always wins over the general value. Removing the override (reset to
-    general) makes the pair follow the general settings again.
-    """
     strat = cfg["strategies"][config_id]
     out = {k: strat[k] for k in OVERRIDABLE_FIELDS if k in strat}
     out.update(pair_override(strat, symbol))
@@ -196,12 +175,6 @@ def _signature(settings: dict) -> tuple:
 
 
 def artifact_id(cfg: dict, config_id: str, symbol: str) -> str:
-    """Model artifact id for one pair.
-
-    Pairs whose structural settings equal the general ones share the general model
-    (`config_id`). A pair with a structural override gets its own model
-    (`config_id__SYMBOL`).
-    """
     strat = cfg["strategies"][config_id]
     if _signature(effective_strategy(cfg, config_id, symbol)) == _signature(strat):
         return config_id
@@ -209,7 +182,6 @@ def artifact_id(cfg: dict, config_id: str, symbol: str) -> str:
 
 
 def model_groups(cfg: dict, config_id: str) -> dict[str, list[str]]:
-    """artifact id -> symbols trained together with that artifact."""
     groups: dict[str, list[str]] = {}
     for symbol in cfg["strategies"][config_id].get("symbols", []):
         if symbol in cfg["symbols"]:
