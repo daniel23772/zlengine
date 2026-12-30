@@ -23,7 +23,8 @@ def _strategy_ids(cfg: dict, only: list[str] | None = None) -> list[str]:
 
 # --------------------------------------------------------------------------- collect
 
-async def _collect_async(conn, cfg: dict, log=print, only: list[str] | None = None) -> list[dict]:
+async def _collect_async(conn, cfg: dict, log=print, only: list[str] | None = None,
+                       symbols: list[str] | None = None) -> list[dict]:
     cids = _strategy_ids(cfg, only)
     pages_map = cfg.get("collection", {}).get("max_pages", {})
     use_bq = bool(cfg.get("collection", {}).get("biquote_fallback", True))
@@ -36,6 +37,8 @@ async def _collect_async(conn, cfg: dict, log=print, only: list[str] | None = No
         for cid in cids:
             strat = cfg["strategies"][cid]
             for symbol in strat["symbols"]:
+                if symbols and symbol not in symbols:
+                    continue
                 sym_cfg = cfg["symbols"].get(symbol)
                 if not sym_cfg:
                     continue
@@ -99,9 +102,10 @@ async def _collect_async(conn, cfg: dict, log=print, only: list[str] | None = No
     return summary
 
 
-def collect(conn, cfg: dict, log=print, only: list[str] | None = None) -> list[dict]:
+def collect(conn, cfg: dict, log=print, only: list[str] | None = None,
+            symbols: list[str] | None = None) -> list[dict]:
     import asyncio
-    return asyncio.run(_collect_async(conn, cfg, log=log, only=only))
+    return asyncio.run(_collect_async(conn, cfg, log=log, only=only, symbols=symbols))
 
 
 # --------------------------------------------------------------------------- frames / train
@@ -165,7 +169,8 @@ def build_frames(conn, cfg: dict, config_id: str, log=print, symbols: list[str] 
     return frames
 
 
-def train_all(conn, cfg: dict, log=print, only: list[str] | None = None) -> dict:
+def train_all(conn, cfg: dict, log=print, only: list[str] | None = None,
+              symbols: list[str] | None = None) -> dict:
     """Train one model artifact per model group.
 
     A group is the general artifact (config id) for pairs that follow the general
@@ -175,14 +180,20 @@ def train_all(conn, cfg: dict, log=print, only: list[str] | None = None) -> dict
     out: dict = {}
     for cid in _strategy_ids(cfg, only):
         groups = cfgmod.model_groups(cfg, cid)
+        if symbols:
+            filtered = {}
+            for aid, syms in groups.items():
+                if any(s in symbols for s in syms):
+                    filtered[aid] = list(syms)
+            groups = filtered
         if not groups:
             log(f"[train] {cid}: no symbols")
             out[cid] = {"error": "no symbols"}
             continue
         cid_out: dict = {}
-        for aid, symbols in groups.items():
-            eff = cfgmod.effective_strategy(cfg, cid, symbols[0])
-            frames = build_frames(conn, cfg, cid, log, symbols=symbols)
+        for aid, group_symbols in groups.items():
+            eff = cfgmod.effective_strategy(cfg, cid, group_symbols[0])
+            frames = build_frames(conn, cfg, cid, log, symbols=group_symbols)
             if not frames:
                 log(f"[train] {aid}: no usable data, run collect first")
                 cid_out[aid] = {"error": "no data"}
@@ -216,12 +227,15 @@ def train_all(conn, cfg: dict, log=print, only: list[str] | None = None) -> dict
 
 # --------------------------------------------------------------------------- backtest
 
-def backtest_all(conn, cfg: dict, log=print, only: list[str] | None = None) -> dict:
+def backtest_all(conn, cfg: dict, log=print, only: list[str] | None = None,
+                 symbols: list[str] | None = None) -> dict:
     out: dict = {}
     for cid in _strategy_ids(cfg, only):
         strat = cfg["strategies"][cid]
         result: dict = {"symbols": {}}
         for symbol in strat["symbols"]:
+            if symbols and symbol not in symbols:
+                continue
             if symbol not in cfg["symbols"]:
                 continue
             aid = cfgmod.artifact_id(cfg, cid, symbol)
@@ -274,11 +288,12 @@ def backtest_all(conn, cfg: dict, log=print, only: list[str] | None = None) -> d
     return out
 
 
-def run_all(conn, cfg: dict, log=print, only: list[str] | None = None) -> dict:
+def run_all(conn, cfg: dict, log=print, only: list[str] | None = None,
+            symbols: list[str] | None = None) -> dict:
     log("=== stage 1/3: collect ===")
-    c = collect(conn, cfg, log=log, only=only)
+    c = collect(conn, cfg, log=log, only=only, symbols=symbols)
     log("=== stage 2/3: train ===")
-    t = train_all(conn, cfg, log=log, only=only)
+    t = train_all(conn, cfg, log=log, only=only, symbols=symbols)
     log("=== stage 3/3: backtest ===")
-    b = backtest_all(conn, cfg, log=log, only=only)
+    b = backtest_all(conn, cfg, log=log, only=only, symbols=symbols)
     return {"collect": c, "train": t, "backtest": b}
