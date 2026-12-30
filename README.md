@@ -73,7 +73,7 @@ Notes for phone use:
 ## Commands
 
 ```
-python -m zlengine collect [--configs scalp,long]
+python -m zlengine collect [--configs scalp,intermediate]
 python -m zlengine train [--configs ...]
 python -m zlengine backtest [--configs ...]
 python -m zlengine run-all
@@ -120,11 +120,10 @@ Starting points, editable in the app or in `DEFAULT_CONFIG` (`zlengine/config.py
 | --- | --- | --- | --- | --- | --- |
 | `scalp` | XAUUSD, BTCUSD | 1m | 15m | 15 bars | 0.60 / 0.65 |
 | `intermediate` | XAUUSD, BTCUSD, EURUSD, USDCAD | 15m | 1H | 12 bars | 0.60 / 0.65 |
-| `long` | XAUUSD, BTCUSD, EURUSD, USDCAD | 4H | 1D | 8 bars | 0.60 / 0.65 |
 
 Deriv symbols: `frxXAUUSD`, `cryBTCUSD`, `frxEURUSD`, `frxUSDCAD`. Cost per side (price units) defaults: gold 0.30, BTC 40, EURUSD 0.00012. Change them in the app.
 
-`history_years` defaults: `scalp` 1, `intermediate` 3, `long` 5. It limits the candles each pair trains on, and it drives the history import.
+`history_years` defaults: `scalp` 1, `intermediate` 3. It limits the candles each pair trains on, and it drives the history import.
 
 ## Per-pair settings
 
