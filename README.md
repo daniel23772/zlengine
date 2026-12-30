@@ -6,7 +6,7 @@ It runs on a phone through Docker (for example Tinydock) or on any computer. One
 
 | Stage | Command | What it does |
 | --- | --- | --- |
-| 1. Zero Lag collector | `collect` | Reproduces the indicator in Python, downloads Gold / BTC / EURUSD candles from Deriv (Biquote fallback), stores candles and every indicator state. |
+| 1. Zero Lag collector | `collect` | Reproduces the indicator in Python, downloads Gold / BTC / EURUSD / USDCAD candles from Deriv (Biquote fallback), stores candles and every indicator state. |
 | 2. Historical learning | `train` | Builds causal features and trains four LightGBM models per configuration: early up, early down, up-trend exhaustion, down-trend exhaustion. |
 | 3. Evaluation | `backtest` | Compares Zero Lag alone with ML-assisted signals on the out-of-sample slice, and scores early predictions. |
 | 4. Forward testing | `forward` | Live Deriv observer: predicts on each closed bar, stores outcomes when the horizon passes. Sends no signals to any broker. |
@@ -121,7 +121,7 @@ Starting points, editable in the app or in `DEFAULT_CONFIG` (`zlengine/config.py
 | `scalp` | XAUUSD, BTCUSD | 1m | 15m | 15 bars | 0.60 / 0.65 |
 | `intermediate` | XAUUSD, BTCUSD, EURUSD, USDCAD | 15m | 1H | 12 bars | 0.60 / 0.65 |
 
-Deriv symbols: `frxXAUUSD`, `cryBTCUSD`, `frxEURUSD`, `frxUSDCAD`. Cost per side (price units) defaults: gold 0.30, BTC 40, EURUSD 0.00012. Change them in the app.
+Deriv symbols: `frxXAUUSD`, `cryBTCUSD`, `frxEURUSD`, `frxUSDCAD`. Cost per side (price units) defaults: gold 0.30, BTC 40, EURUSD 0.00012, USDCAD 0.00015. Change them in the app.
 
 `history_years` defaults: `scalp` 1, `intermediate` 3. It limits the candles each pair trains on, and it drives the history import.
 
