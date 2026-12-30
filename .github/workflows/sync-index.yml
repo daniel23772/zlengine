@@ -1,0 +1,22 @@
+name: Apply dashboard patch
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch and push
+        run: |
+          sed -i '1s|.*|--- a/zlengine/static/index.html|; 2s|.*|+++ b/zlengine/static/index.html|' .sync-index.patch
+          git apply --whitespace=nowarn .sync-index.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add zlengine/static/index.html
+          git rm .sync-index.patch .github/workflows/sync-index.yml
+          git commit -m "Update dashboard for per-pair training and progress"
+          git push
