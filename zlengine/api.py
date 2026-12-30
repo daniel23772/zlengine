@@ -449,6 +449,7 @@ def api_evaluation():
         backtests = storage.latest_backtests(conn)
         for cid in cfg["strategies"]:
             groups = cfgmod.model_groups(cfg, cid)
+            allowed = set(cfg["strategies"][cid].get("symbols", []))
             body = {"model": None, "symbols": {}, "pair_models": {}}
             if cid in groups:
                 run = storage.latest_model_run(conn, cid)
@@ -466,6 +467,8 @@ def api_evaluation():
                 if b["config_id"] != cid:
                     continue
                 sym = b["symbol"]
+                if sym not in allowed:
+                    continue
                 res = b["results"]
                 eff = cfgmod.effective_strategy(cfg, cid, sym)
                 aid = res.get("artifact_id") or b.get("artifact_id") or cfgmod.artifact_id(cfg, cid, sym)

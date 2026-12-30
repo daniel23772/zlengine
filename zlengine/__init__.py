@@ -10,4 +10,4 @@ A staged trading research system built around the AlgoAlpha
   serve    -> phone-friendly web app for monitoring, configuration and evaluation
 """
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
