@@ -1,7 +1,7 @@
 """Bulk history import from the public Dukascopy candle API.
 
-Dukascopy keeps years of 1-minute candles for XAUUSD, BTCUSD and EURUSD, plus
-hourly and daily candles. Data is fetched in resumable buckets (one day of 1m,
+Dukascopy keeps years of 1-minute candles for XAUUSD, BTCUSD, EURUSD and USDCAD,
+plus hourly and daily candles. Data is fetched in resumable buckets (one day of 1m,
 one month of 1H, one year of 1D) and stored with source "dukascopy". Deriv stays
 the live source. Existing Deriv or Biquote candles are never overwritten.
 
@@ -40,13 +40,16 @@ HEADERS = {
 }
 
 
-def requirements(cfg: dict, only: list[str] | None = None) -> dict[tuple[str, int], float]:
+def requirements(cfg: dict, only: list[str] | None = None,
+                 symbols: list[str] | None = None) -> dict[tuple[str, int], float]:
     """(symbol, timeframe) -> years of history needed, from the per-pair settings."""
     req: dict[tuple[str, int], float] = {}
     for cid, strat in (cfg.get("strategies") or {}).items():
         if only and cid not in only:
             continue
         for symbol in strat.get("symbols", []):
+            if symbols and symbol not in symbols:
+                continue
             if symbol not in cfg.get("symbols", {}):
                 continue
             eff = cfgmod.effective_strategy(cfg, cid, symbol)
@@ -179,14 +182,15 @@ def _fetch(url: str, timeout: float, retries: int, log=None) -> dict | None:
     raise RuntimeError(f"dukascopy request failed ({last}): {url}")
 
 
-def import_history(conn, cfg: dict, log=print, only: list[str] | None = None) -> list[dict]:
+def import_history(conn, cfg: dict, log=print, only: list[str] | None = None,
+                   symbols: list[str] | None = None) -> list[dict]:
     """Download and store the history needed by the per-pair History (years) settings.
 
     The import is resumable: a bucket that is stored is marked in history_fetch
     and skipped on the next run. A failed bucket is not marked, so it is tried
     again next time.
     """
-    req = requirements(cfg, only)
+    req = requirements(cfg, only, symbols=symbols)
     if not req:
         log("[history] nothing to do: set History (years) above 0 on the Config tab")
         return []
